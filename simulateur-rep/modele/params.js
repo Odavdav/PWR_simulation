@@ -164,4 +164,18 @@ REP.CYCLES = {
   milieu: { nom: 'Milieu de cycle', bore0: 700,  alpha_M: -35, f_beta: 0.92 },
   fin:    { nom: 'Fin de cycle',    bore0: 80,   alpha_M: -60, f_beta: 0.85 },
 };
+// Mode de référence 1300 : fiches v3 / lot 3 v2, 24/11/2026.
+// A et mu : ANL/NSE-22/15 Rev.1, tableaux 4.6 et 4.7, colonne U-235.
+const A23 = [0.000528, 0.6859, 0.4075, 0.2194, 0.0577, 0.02253, 0.003339, 0.0009367, 0.000809, 0.0001957, 3.261e-05, 7.583e-06, 2.519e-06, 4.984e-07, 1.852e-07, 2.659e-08, 2.236e-09, 8.958e-12, 8.597e-11, 2.107e-14, 7.122e-16, 8.113e-17, 9.468e-17];
+const mu23 = [2.722, 1.026, 0.3142, 0.1179, 0.03437, 0.01176, 0.003607, 0.001396, 0.0006261, 0.0001892, 5.507e-05, 2.097e-05, 9.994e-06, 2.54e-06, 6.633e-07, 1.228e-07, 2.716e-08, 3.296e-09, 7.423e-10, 2.468e-10, 1.56e-13, 2.257e-14, 2.05e-14];
+REP.REFERENCE = { ...REP.COMMUN, Lambda: 31e-6, source: 0, xR0: 0.5,
+  alpha_D: -2.441, alpha_B: -7.051, gamma_I: 0.060, gamma_X: 0.003,
+  lambda_I: Math.LN2 / (6.57*3600), lambda_X: Math.LN2 / (9.10*3600), sigphi_X: 7.8e-5, rho_Xe: -2500,
+  res_a: A23.map((a,j)=>a/(200*mu23[j])), res_tau: mu23.map(mu=>1/mu),
+  turb_vitesse: 0.05/60, Pe_tau: 3, turb_vide: 0.029/1.029,
+  F_HP: 0.353, eta_alt: 0.988, P_meca0: 1398.8e6, P_aux: 52e6,
+  V_sec: 220, V_eau0: 73.5, K_N: 900, T_I: 300, tau_ae: 120, T_y: 30,
+};
+REP.CYCLES.reference = {nom:'Référence fiches v3 (1300)', bore0:1000, alpha_M:-30, f_beta:1};
+
 })(typeof window !== 'undefined' ? window : globalThis);

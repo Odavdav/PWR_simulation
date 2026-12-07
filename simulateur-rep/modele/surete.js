@@ -69,6 +69,24 @@ function arreterIS(s) {
 
 /* ---------- Pas de calcul des automatismes. Renvoie les débits échangés avec le primaire ---------- */
 function pasSurete(s, u, dt, K) {
+  if(K.reference) {
+    const o=s.out,C=K.C;
+    o.nivRef=REP.thermo.niveauProgramme(K,o.Tmoy);
+    // Consigne pédagogique du mélange : débit équivalent borné par la vitesse du curseur historique.
+    // Eq. 4.18 : mélange homogène, et non ajout direct d'un écart de ppm.
+    const delta=u.bore-s.bore;
+    if(Math.abs(delta)>1e-8) {
+      const Cinj=delta>0?C.bore_IS:0;
+      if(Math.abs(Cinj-s.bore)>1e-8) {
+        const rate=Math.min(C.v_bore,Math.abs(delta)/dt);
+        const minj=rate*s.Mprim/Math.abs(Cinj-s.bore);
+        s.bore+=dt*minj*(Cinj-s.bore)/s.Mprim;
+      }
+    }
+    const m_rcv=clamp(C.rcv_gain*(o.nivRef-o.nivPzr),C.rcv_min,C.rcv_max);
+    Object.assign(o,{m_is:0,m_rcv,m_fuite:0});
+    return {m_is:0,m_rcv,m_fuite:0};
+  }
   const G = K.G, o = s.out, x = { m_is: 0, m_rcv: 0, m_fuite: 0 };
   // --- RTGV : débit de fuite primaire -> secondaire, ∝ √ΔP ---
   for (const b of s.bcl) {

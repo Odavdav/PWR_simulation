@@ -38,6 +38,11 @@ REP.eau = {
   hf: P => interp(SAT.P, SAT.hf, P) * 1e3,     // J/kg
   hg: P => interp(SAT.P, SAT.hg, P) * 1e3,     // J/kg
   rho: T => interp(LIQ.T, LIQ.rho, T),         // kg/m3 (liquide, 155 bar)
-  hL: T => interp(LIQ.T, LIQ.h, T) * 1e3,      // J/kg  (liquide, 155 bar)
+  hL: T => interp(LIQ.T, LIQ.h, T) * 1e3,
+  TL: h => interp(LIQ.h, LIQ.T, h / 1e3),
+  cp: T => (interp(LIQ.T, LIQ.h, T+0.25)-interp(LIQ.T, LIQ.h, T-0.25))*2000,
+  // Enthalpie alimentaire : approximation tabulée à partir du liquide 155 bar,
+  // recalée à 229,5 °C sur la valeur à 75 bar de la fiche lot 3.
+  hAE: T => interp(LIQ.T, LIQ.h, T)*1e3 + 988800 - interp(LIQ.T, LIQ.h, 229.5)*1e3,      // J/kg  (liquide, 155 bar)
 };
 })(typeof window !== 'undefined' ? window : globalThis);

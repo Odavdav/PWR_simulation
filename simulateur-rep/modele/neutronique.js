@@ -47,7 +47,7 @@ function pasCinetique(s, rho_pcm, dt, C, ref) {
   if (r - b > 0) nsub = Math.min(500, Math.ceil(dt * (r - b) / L / 0.3));   // sur-criticité prompte : sous-pas
   const h = dt / nsub;
   for (let k = 0; k < nsub; k++) {
-    let num = s.n + h * C.source, den = 1 - h * (r - b) / L;
+    let num = s.n + h * (s.source ?? C.source), den = 1 - h * (r - b) / L;
     for (let i = 0; i < 6; i++) {
       const f = 1 / (1 + h * li[i]);
       num += h * li[i] * s.Cn[i] * f;
@@ -81,7 +81,7 @@ function pasPuissance(s, dt, C) {
    dI/dt = λI·(n − I)
    dX/dt = (λX + σφ)·(γX·n + γI·I)/(γI + γX) − (λX + σφ·n)·X                     */
 function pasXenon(s, dt, C) {
-  const n = Math.min(s.n, 2);
+  const n = C === REP.REFERENCE ? s.n : Math.min(s.n, 2);
   s.iode += dt * C.lambda_I * (n - s.iode);
   const prod = (C.lambda_X + C.sigphi_X) * (C.gamma_X * n + C.gamma_I * s.iode) / (C.gamma_I + C.gamma_X);
   const k = C.lambda_X + C.sigphi_X * n;

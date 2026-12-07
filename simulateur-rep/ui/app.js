@@ -12,13 +12,13 @@ const TOUT = ['turbine', 'barres', 'autoR', 'bore', 'temps', 'arret', 'groupe', 
 
 const App = root.App = {
   sim: null, vitesse: 1, pause: false, fini: false, mission: null, debloque: new Set(TOUT),
-  opt: { palier: 900, cycle: 'milieu', son: true, simple: false },
+  opt: { palier: 1300, cycle: 'reference', son: true, simple: false },
   prog: { missions: {}, incidents: {}, tuto: false },
 };
 
 /* ---------------- progression enregistrée dans le navigateur ---------------- */
-function charger() { try { const p = JSON.parse(localStorage.getItem('simrep_v2')); if (p) { Object.assign(App.prog, p.prog); Object.assign(App.opt, p.opt); } } catch (e) { /* stockage indisponible : on joue sans sauvegarde */ } }
-function sauver() { try { localStorage.setItem('simrep_v2', JSON.stringify({ prog: App.prog, opt: App.opt })); } catch (e) { /* idem */ } }
+function charger() { try { const p = JSON.parse(localStorage.getItem('simrep_v3')); if (p) { Object.assign(App.prog, p.prog); Object.assign(App.opt, p.opt); } } catch (e) { /* stockage indisponible : on joue sans sauvegarde */ } }
+function sauver() { try { localStorage.setItem('simrep_v3', JSON.stringify({ prog: App.prog, opt: App.opt })); } catch (e) { /* idem */ } }
 App.sauver = sauver;
 
 /* ---------------- son (bip d'alarme) ---------------- */
@@ -48,11 +48,11 @@ let cadrans = {}, curseurs = [], courbes = [], hist, syn, tuiles = [];
 
 App.nouvelle = function (o) {
   o = Object.assign({ etat: 'nominal' }, o);
-  App.sim = REP.creer({ palier: App.opt.palier, cycle: App.opt.cycle, etat: o.etat });
+  App.sim = REP.creer({ palier: App.opt.palier, cycle: o.historique && App.opt.cycle==='reference' ? 'milieu' : App.opt.cycle, etat: o.etat });
   App.fini = false; App.pause = false; App.mission = null; App.incidentGuide = null;
   App.regler(1);
   $('fin-partie').style.display = 'none';
-  $('sous-titre').textContent = App.sim.K.G.nom + ' · ' + REP.CYCLES[App.opt.cycle].nom.toLowerCase();
+  $('sous-titre').textContent = App.sim.K.G.nom + ' · ' + (App.sim.K.reference ? 'référence v3 — pédagogique' : 'mode historique — non harmonisé');
   construire();
   document.querySelectorAll('.vu').forEach(el => el.classList.remove('vu'));
   nJournal = 0; $('journal').innerHTML = '';
@@ -66,7 +66,7 @@ function construire() {
   const A = '#ffb020', D = '#ff4d4d';
   const defs = [
     { id: 'n', nom: 'Puissance réacteur', unite: '% nominal', min: 0, max: 120, dec: 1, zones: [[102, 109, A], [109, 120, D]], aide: 'Puissance produite par les fissions, en % de la puissance nominale (' + Math.round(G.P_th / 1e6) + ' MW thermiques). Arrêt automatique à 109 %.' },
-    { id: 'pe', nom: 'Puissance électrique', unite: 'MWe', min: 0, max: Math.round(G.P_e / 1e6 * 1.15), zones: [], aide: 'Puissance fournie au réseau par l\'alternateur. Environ un tiers de la puissance thermique : le reste part au condenseur.' },
+    { id: 'pe', nom: 'Puissance électrique', unite: 'MWe', min: 0, max: Math.round(G.P_e / 1e6 * 1.15), zones: [], aide: 'Puissance électrique brute en mode référence ; puissance historique sinon.' },
     { id: 'tm', nom: 'T moyenne primaire', unite: '°C', min: Math.round(G.T_e - 26), max: Math.round(K.Tmoy0 + 14), dec: 1, zones: [[K.Tmoy0 + 4, K.Tmoy0 + 14, A]], aide: 'Moyenne des températures de branche chaude et de branche froide. Le petit repère violet est la température de référence, qui dépend de la charge de la turbine : le pilotage consiste à garder l\'aiguille sur le repère.' },
     { id: 'p', nom: 'Pression primaire', unite: 'bar', min: 20, max: 180, dec: 1, zones: [[20, 121, D], [121, 131, A], [162, 165, A], [165, 180, D]], aide: 'Pression dans le circuit primaire, imposée par le pressuriseur (155 bar). Arrêt automatique sous 131 bar ou au-dessus de 165 bar, injection de sécurité sous 121 bar.' },
     { id: 'np', nom: 'Niveau pressuriseur', unite: '%', min: 0, max: 100, zones: [[0, 14, D], [14, 20, A], [85, 100, A]], aide: 'Hauteur d\'eau dans le pressuriseur. Elle monte quand le primaire chauffe (l\'eau se dilate) et baisse quand il refroidit ou quand il fuit.' },
@@ -81,10 +81,10 @@ function construire() {
   const C = REP.COMMUN;
   curseurs.push(W.curseur(hs, { id: 'R', nom: 'Barres R', titre: 'Groupe de régulation R', unite: 'pas extraits', verrou: 'barres', min: () => 0, max: () => C.pas_max, pas: 1,
     get: () => u.R, set: v => { u.R = v; }, reel: () => C.pas_max * (1 - s.xR), auto: () => u.autoR || s.aar,
-    aide: 'Position demandée des grappes de commande : 225 = entièrement extraites, 0 = insérées. Les grappes se déplacent à 72 pas par minute au maximum : le trait orange montre leur position réelle. En pilotage automatique, le curseur bouge tout seul.' }));
+    aide: K.reference ? 'Position imposée en mode référence (225 = extraites, 0 = insérées).' : 'Position demandée des grappes de commande : 225 = entièrement extraites, 0 = insérées. Le trait orange montre leur position réelle.' }));
   curseurs.push(W.curseur(hs, { id: 'bore', nom: 'Bore', titre: 'Concentration en bore', unite: 'ppm', verrou: 'bore', min: () => 0, max: () => 2000, pas: 5,
     get: () => u.bore, set: v => { u.bore = v; }, reel: () => s.bore,
-    aide: 'Acide borique dissous dans l\'eau du primaire : il absorbe les neutrons (−10 pcm par ppm). Borication ou dilution lentes (10 ppm par minute). Sert à compenser les effets lents (xénon, usure du combustible) pour garder les barres presque extraites.' }));
+    aide: 'Acide borique dissous dans l\'eau du primaire. Coefficient de réactivité : '+K.C.alpha_B+' pcm/ppm. Mélange homogène en mode référence.' }));
   curseurs.push(W.curseur(hs, { id: 'turb', nom: 'Charge turbine', titre: 'Consigne de charge de la turbine', unite: '% Pn', verrou: 'turbine', min: () => 0, max: () => 100, pas: 1,
     get: () => u.turb * 100, set: v => { u.turb = v / 100; }, reel: () => s.charge * 100, auto: () => s.turbine !== 'couplee',
     aide: 'Puissance électrique demandée, en % de la puissance nominale. C\'est la turbine qui commande : quand elle prend moins de vapeur, le primaire se réchauffe, la réactivité baisse et le réacteur réduit sa puissance tout seul.' }));
@@ -378,7 +378,7 @@ function afficher(dtReel) {
   cadrans.np.maj(o.nivPzr); cadrans.mg.maj(clamp(o.marge, 0, 99)); cadrans.tc.maj(o.Tcentre); cadrans.wr.maj(o.wr * 100);
   Syn.maj(syn, sim, dtReel, !Guide.gele() && !App.pause);
   const hg = $('horloge'); hg.firstChild.textContent = hms(s.t);
-  $('horloge-etat').textContent = Guide.gele() ? 'temps figé (guidage)' : App.pause ? 'en pause' : App.vitesse === 1 ? 'temps réel' : 'accéléré ×' + App.vitesse;
+  $('horloge-etat').textContent = s.horsDomaine ? 'hors domaine — arrêté' : Guide.gele() ? 'temps figé (guidage)' : App.pause ? 'en pause' : App.vitesse === 1 ? 'temps réel' : 'accéléré ×' + App.vitesse;
   compteur++;
   if (compteur % 4 === 0) { majCommandes(); majAlarmes(); majJournal(); }
   if (compteur % 10 === 0) {
@@ -409,6 +409,7 @@ function boucle(ts) {
       hist.ajouter(s.t, echantillon(sim));
       suivreMission(s.t - t0);
       if (s.fusion && !App.fini) finPartie();
+      if(s.horsDomaine && sim.K.reference){App.basculerPause(true);toast(s.horsDomaine+' — calcul arrêté. Relancez le mode libre.');}
     }
     Guide.tic(sim);
     afficher(dtReel);
@@ -430,7 +431,7 @@ function finPartie() {
 const nomM = def => def.cours ? 'Cours' : 'Mission ' + def.num;
 App.lancerMission = function (id) {
   const def = root.Contenus.MISSIONS.find(m => m.id === id);
-  App.nouvelle({ etat: def.etat || 'nominal' });
+  App.nouvelle({ etat: def.etat || 'nominal', historique:true });
   App.vue = { cadrans: def.cadrans || ['n', 'pe', 'tm'], cles: def.vueCles || def.debloque, verriere: true };
   App.debloquer(def.debloque);
   if (def.preparer) def.preparer(App.sim);
@@ -447,8 +448,8 @@ App.lancerMission = function (id) {
 };
 App.modeLibre = function (o) {
   App.nouvelle(o); App.vue = VUE_LIBRE; App.debloquer(TOUT);
-  if (!o || o.etat !== 'arret') App.sim.u.autoR = true;             // en puissance, la tranche démarre avec son pilotage automatique
-  $('chip-nom').textContent = 'Mode libre'; $('chip-texte').textContent = 'Toutes les commandes sont débloquées. Essayez un incident avec le bouton ⚡.';
+  if ((!o || o.etat !== 'arret') && !App.sim.K.reference) App.sim.u.autoR = true;             // en puissance, la tranche démarre avec son pilotage automatique
+  $('chip-nom').textContent = 'Mode libre'; $('chip-texte').textContent = App.sim.K.reference ? 'Référence v3 : fonctionnement normal uniquement. Scénarios historiques dans Missions.' : 'Mode historique : modèles antérieurs aux fiches v3.';
   $('chip-jauge').style.width = '0'; $('objectifs').style.display = 'none';
 };
 function suivreMission(dtSim) {
@@ -504,6 +505,7 @@ function bilanMission(gagne, raison) {
 App.incident = function (id, guide) {
   const sim = App.sim, inc = REP.surete.INCIDENTS[id];
   if (App.fini) return;
+  if(sim.K.reference) {toast('Les incidents ne sont pas validés en mode référence. Sélectionnez un cycle historique dans Options.');return;}
   if (inc.possible && !inc.possible(sim.s)) { toast('Cet incident n\'a de sens que si la tranche est couplée au réseau.'); return; }
   if (App.mission) { App.mission = null; $('objectifs').style.display = 'none'; toast('Mission interrompue : la partie continue en mode libre.'); }
   App.debloquer(TOUT);
@@ -530,8 +532,8 @@ App.ouvrirModal = ouvrirModal; App.fermerModal = fermerModal;
 
 function fenetreAccueil() {
   ouvrirModal('', `<div id="accueil"><div class="sous">Projet Procom · IMT Atlantique · spécialisation nucléaire</div><h1>Simulateur de réacteur à eau pressurisée</h1>
-    <p>Prenez les commandes d'une centrale nucléaire simplifiée : neutronique du cœur, circuit primaire, pressuriseur, générateurs de vapeur, turbine. Les modèles physiques sont ceux des fiches de l'équipe (cinétique ponctuelle à 6 groupes, bilans thermiques par nœuds, pressuriseur à l'équilibre liquide-vapeur).</p>
-    <p><b>Vous n'y connaissez rien ?</b> Le cours (15 minutes) explique la fission, la réaction en chaîne et le rôle de chaque bouton avec des comparaisons simples. Ensuite, les commandes se débloquent mission après mission, jusqu'aux accidents (rupture de tube de générateur de vapeur, perte du réseau, brèche...). À tout moment, le bouton <b>⚡ Incident</b> permet de déclencher une panne : le temps se fige, la cause est expliquée et vous êtes guidé pas à pas.</p>
+    <p>Prenez les commandes d'une centrale nucléaire simplifiée : neutronique du cœur, circuit primaire, pressuriseur, générateurs de vapeur, turbine. Le modèle de référence reprend les principales équations des fiches de l'équipe dans leur domaine de fonctionnement normal.</p>
+    <p><b>Mode de référence v3 :</b> le mode libre ouvre le modèle REP 1300 harmonisé pour le fonctionnement normal. Les cours et missions d’origine utilisent les modèles historiques, qui ne sont pas validés sur les nouvelles fiches.</p><p><b>Vous n'y connaissez rien ?</b> Le cours (15 minutes) explique la fission, la réaction en chaîne et le rôle de chaque bouton avec des comparaisons simples. Ensuite, les commandes se débloquent mission après mission, jusqu'aux accidents (rupture de tube de générateur de vapeur, perte du réseau, brèche...). À tout moment, le bouton <b>⚡ Incident</b> permet de déclencher une panne : le temps se fige, la cause est expliquée et vous êtes guidé pas à pas.</p>
     <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="bt accent" id="a-cours" style="font-size:15px;padding:9px 16px">🎓 Je débute : commencer par le cours</button><button class="bt" id="a-tuto" style="padding:9px 16px">▶ Je connais le principe : mission 1</button><button class="bt" id="a-missions" style="padding:9px 16px">🎯 Choisir une mission</button><button class="bt" id="a-libre" style="padding:9px 16px">Mode libre (tout débloqué)</button></div>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;cursor:pointer"><input type="checkbox" id="a-simple" ${App.opt.simple ? 'checked' : ''} style="margin-top:3px"><span><b>Affichage simplifié</b> : l'écran ne garde que l'essentiel (quelques cadrans, les commandes utiles, aucune courbe) et le cours ne présente que ce qui est affiché. Conseillé pour une première découverte. Le bouton 👁 en haut de l'écran permet de changer à tout moment.</span></label>
     <p style="font-size:11.5px;margin-top:14px">Outil pédagogique : les ordres de grandeur sont réalistes, mais ce n'est ni un simulateur d'exploitation ni une étude de sûreté.</p></div>`);
@@ -555,6 +557,7 @@ function fenetreMissions() {
   $('m-ouvrir').onclick = () => { App.prog.toutOuvert = true; sauver(); fenetreMissions(); };
 }
 function fenetreIncidents() {
+  if(App.sim.K.reference){ouvrirModal('Domaine du modèle', '<p>Les incidents ne sont pas recalés sur les fiches v3. Ils restent disponibles dans les anciens modes, à sélectionner dans Options.</p>');return;}
   const I = REP.surete.INCIDENTS; let h = `<p>L'incident se produit immédiatement, sur la partie en cours. Avec le guidage, le temps se fige pour expliquer la cause, puis chaque action à faire est montrée par une flèche.</p>
     <label class="coche" style="margin:8px 0"><input type="checkbox" id="inc-guide" checked> Avec guidage pas à pas (recommandé la première fois)</label><div class="liste">`;
   for (const id in I) { const i = I[id]; h += `<button class="fiche ${App.prog.incidents[id] ? 'fait' : ''}" data-i="${id}"><span class="grav">${'●'.repeat(i.gravite)}${'○'.repeat(3 - i.gravite)}</span><h3>${i.nom}</h3><p>${i.resume}</p></button>`; }
@@ -574,13 +577,13 @@ function fenetreOptions() {
   const sel = (id, o, v) => `<select id="${id}">${o.map(([k, n]) => `<option value="${k}" ${k == v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   ouvrirModal('⚙ Options', `<div class="opt-ligne"><label>Palier</label>${sel('o-palier', [[900, 'REP 900 MWe (3 boucles)'], [1300, 'REP 1300 MWe (4 boucles)']], App.opt.palier)}</div>
     <div class="opt-ligne"><label>Avancement du cycle</label>${sel('o-cycle', Object.entries(REP.CYCLES).map(([k, c]) => [k, `${c.nom} (bore ${c.bore0} ppm, modérateur ${c.alpha_M} pcm/°C)`]), App.opt.cycle)}</div>
-    <p style="font-size:12px">Changer le palier ou le cycle relance une partie en mode libre. En fin de cycle, le coefficient modérateur est très négatif : le réacteur suit la turbine beaucoup plus franchement.</p>
+    <p style="font-size:12px">Choisir REP 1300 + Référence fiches v3 pour le modèle harmonisé (fonctionnement normal). Les autres combinaisons conservent le modèle historique et ses missions ; elles ne sont pas validées par les fiches.</p>
     <div class="opt-ligne"><label>Affichage simplifié</label><input type="checkbox" id="o-simple" ${App.opt.simple ? 'checked' : ''}><span style="font-size:12px">seulement l'essentiel : quelques cadrans, les commandes utiles à la mission, aucune courbe.</span></div>
     <div class="opt-ligne"><label>Son des alarmes</label><input type="checkbox" id="o-son" ${App.opt.son ? 'checked' : ''}></div>
     <div class="opt-ligne"><label>Inhiber les protections (expert)</label><input type="checkbox" id="o-inh" ${App.sim.u.inhibe ? 'checked' : ''}><span style="color:var(--alerte);font-size:12px">plus d'arrêt automatique ni d'injection de sécurité : pour voir ce que les protections évitent.</span></div>
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="bt accent" id="o-ok">Appliquer</button><button class="bt" id="o-raz">Effacer ma progression</button></div>`);
   $('o-ok').onclick = () => {
-    const p = +$('o-palier').value, c = $('o-cycle').value, change = p !== App.opt.palier || c !== App.opt.cycle;
+    const p = +$('o-palier').value, c = $('o-cycle').value, change = p !== App.sim.K.palier || c !== App.sim.K.cycle;
     App.opt.palier = p; App.opt.cycle = c; App.opt.son = $('o-son').checked; App.opt.simple = $('o-simple').checked; sauver();
     const inh = $('o-inh').checked; fermerModal();
     if (change) App.modeLibre({});

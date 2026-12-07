@@ -22,8 +22,11 @@ const g = 9.81;
    CALIBRAGE : constantes dérivées du régime nominal (script calculs.py)
    ------------------------------------------------------------------ */
 function calibrer(palier, cycle) {
-  const G = REP.PALIERS[palier], CY = REP.CYCLES[cycle || 'milieu'];
-  const K = { G, palier, cycle: cycle || 'milieu', NB: G.NB };
+  const reference = +palier === 1300 && cycle === 'reference';
+  const C = reference ? REP.REFERENCE : REP.COMMUN;
+  const G = reference ? {...REP.PALIERS[1300], P_e: C.P_meca0*C.eta_alt, p2_zero:82, C_gv_metal:0, m_asp:25} : REP.PALIERS[palier];
+  const CY = REP.CYCLES[cycle === 'reference' && !reference ? 'milieu' : cycle || 'milieu'];
+  const K = { G, C, reference, palier, cycle: cycle || 'milieu', NB: G.NB };
   // --- (8) débit à partir du bilan d'énergie ---
   const h_e = E.hL(G.T_e), h_s = E.hL(G.T_s);
   K.m_coeur = G.P_th / (h_s - h_e);
@@ -61,6 +64,7 @@ function calibrer(palier, cycle) {
   K.Q_b = K.m_b / K.rho_e;
   K.omega0 = G.N_rpm * 2 * Math.PI / 60;
   K.P_arbre = K.rho_e * g * G.H_pompe * K.Q_b / G.eta_p;
+  if(reference) G.P_pompe = K.P_arbre;
   K.C0 = K.P_arbre / K.omega0;
   K.tau_p = G.J_pompe * K.omega0 / K.C0;                                      // (17)
   K.dP_boucle = K.rho_e * g * G.H_pompe;
@@ -95,6 +99,23 @@ function calibrer(palier, cycle) {
     beta_i: C.beta_i.map(b => b * CY.f_beta),
   };
   K.ref.beta = K.ref.beta_i.reduce((a, b) => a + b, 0);
+  if(reference) {
+    K.T_bc0=E.TL((1-G.f_by)*h_s+G.f_by*h_e);
+    K.T_gv0=E.TL(h_e-G.P_pompe/K.m_b);
+    K.Tmoy0=K.Tm0;
+    K.Mnodes={};
+    const vols={coeur:K.V_coeur,ps:G.V_plenum_sup,desc:G.V_descente,bc:K.V_bc,gv:K.V_gv,bu:K.V_bu,bf:K.V_bf};
+    const temps={coeur:K.Tm0,ps:K.T_bc0,desc:G.T_e,bc:K.T_bc0,gv:(K.T_bc0+K.T_gv0)/2,bu:G.T_e,bf:G.T_e};
+    for(const k in vols) K.Mnodes[k]=vols[k]*E.rho(temps[k]);
+    K.Cn.coeur=82e6;
+    K.Rp=0.25*K.Rm;
+    K.dPnc0=g*G.dZ_nc*(E.rho(G.T_e)-E.rho(K.T_bc0));
+    // Calage du débit exact au nominal, incluant la contribution de flottabilité.
+    K.Rtot=(K.rho_e*g*G.H_pompe*C.H0_sur_H+K.dPnc0)/(K.m_b*K.m_b);
+    const cpbar=(E.hL(K.T_bc0)-E.hL(K.T_gv0))/(K.T_bc0-K.T_gv0);
+    K.UA=-K.m_b*cpbar*Math.log1p(-K.Q_gv0/(K.m_b*cpbar*(K.T_bc0-K.Tsat2)));
+    K.V_eau0=C.V_eau0;
+  }
   return K;
 }
 
@@ -116,7 +137,7 @@ function niveauProgramme(K, Tmoy) {
 }
 /* Température moyenne de référence en fonction de la charge turbine (0..1) */
 function TmoyReference(K, charge) {
-  return K.G.T_e + (K.Tmoy0 - K.G.T_e) * clamp(charge, 0, 1);
+  return K.reference ? 297+13.6*clamp(charge,0,1) : K.G.T_e + (K.Tmoy0 - K.G.T_e) * clamp(charge, 0, 1);
 }
 
 /* Masse d'eau liquide contenue dans les boucles et la cuve si elles sont pleines */
@@ -156,6 +177,7 @@ function pasHydraulique(s, u, dt, K) {
    Schéma amont implicite : stable quel que soit le pas de temps.
    ------------------------------------------------------------------ */
 function pasPrimaire(s, u, q, dt, K, x) {
+  if(K.reference) return pasPrimaireRef(s,u,q,dt,K,x);
   const G = K.G, cp = K.cp, o = s.out;
   const mtot = pasHydraulique(s, u, dt, K);
   const mc = (1 - G.f_by) * mtot, wr = mc / K.m_coeur;
@@ -269,6 +291,7 @@ function initPzr(s, K, P, niveau) {
 }
 
 function pasPressuriseur(s, u, dt, K, x) {
+  if(K.reference) return pasPressuriseurRef(s,u,dt,K,x);
   const G = K.G, o = s.out, V = G.V_pzr;
   const Tchaud = Math.max(s.Ts, s.Tps);
   const PsatChaud = E.Psat(Tchaud);
@@ -350,6 +373,7 @@ function pasPressuriseur(s, u, dt, K, x) {
    turbine, contournement (GCT), décharge atmosphère, soupapes, ARE, ASG
    ------------------------------------------------------------------ */
 function pasSecondaire(s, u, dt, K) {
+  if(K.reference) return pasSecondaireRef(s,u,dt,K);
   const G = K.G, o = s.out, NB = K.NB;
   // --- collecteur : moyenne des GV dont la vanne vapeur (VIV) est ouverte ---
   let n = 0, Ph = 0;
@@ -454,6 +478,133 @@ function pasSecondaire(s, u, dt, K) {
   s.energie += s.Pe * dt / 3.6e9;                                  // MWh
   o.Ph = Ph; o.nViv = n; o.W_turb = W_turb; o.W_gct = W_gct; o.W_atm = W_atm; o.W_ae = W_ae_tot; o.W_asg = W_asg_tot;
   o.Qcond = (W_turb + W_gct) * 1.9e6 - s.Pe;                       // chaleur cédée à la mer (ordre de grandeur)
+}
+
+// Bilans d'inventaire et d'énergie interne à volume fixe, sans terme polytropique ajouté.
+// La différence de masse liquide des nœuds représente l'expansion (30),
+// via rho(T) tabulée plutôt que sa dérivée. Domaine : primaire plein, pressuriseur diphasique.
+function pasPressuriseurRef(s,u,dt,K,x) {
+  const G=K.G,C=K.C,o=s.out,V=G.V_pzr;
+  const hl=E.hf(s.P),hchaud=E.hL(s.bcl[0].Tbc),hfroid=E.hL(s.bcl[0].Tbf);
+  let Qch=u.pzrAuto?clamp(C.gain_chauf*(u.Pconsigne-s.P),0,G.Q_chauf):(u.chauf?G.Q_chauf:0);
+  let masp=u.pzrAuto?clamp(C.gain_asp*(s.P-u.Pconsigne-C.seuil_asp),0,G.m_asp):clamp(u.asp,0,1)*G.m_asp;
+  if(!s.elec&&!s.diesel)Qch=0;
+  // Aspersion interne au primaire : le bilan global ne doit pas compter deux fois sa masse.
+  s.Mprim+=dt*x.m_rcv;
+  const Mnew=s.Mprim-masseBoucles(s,K);
+  const dmExp=Mnew-s.Mpz-dt*masp;
+  const Unew=s.Upz+dmExp*(dmExp>=0?hchaud:hl)+dt*(masp*hfroid+Qch);
+  if(Mnew>0){
+    const r=etatPzr(Mnew,Unew,V,s.P);
+    if(r.x>=0&&r.x<=1){s.Mpz=Mnew;s.Upz=Unew;s.P=r.P;s.Vliq=r.Vliq;}
+    else s.horsDomaine='Pressuriseur hors équilibre diphasique';
+  } else s.horsDomaine='Inventaire du pressuriseur hors domaine';
+  s.dPne=0;s.Vvide=0;
+  Object.assign(o,{decouvert:0,nivCuve:100,nivPzr:100*s.Vliq/V,Qch,masp,msoup:0,Tsat1:E.Tsat(s.P),marge:E.Tsat(s.P)-s.Ts,ebullition:false});
+  if(o.marge<=0) s.horsDomaine='Limite monophasique H10 dépassée';
+}
+
+// Référence des fiches : bilans en enthalpie et modèle ε-NTU, domaine monophasique.
+function pasPrimaireRef(s,u,q,dt,K,x) {
+  const G=K.G,C=K.C,o=s.out;
+  // Extension à quatre boucles : hypothèse de branches indépendantes.
+  let mtot=0;
+  for(let i=0;i<K.NB;i++) {
+    const b=s.bcl[i], marche=u.pompes[i]&&s.elec&&!b.pompeHS;
+    b.w=marche ? Math.min(1,b.w+dt*(1-b.w*b.w)/K.tau_p) : b.w/(1+dt*b.w/K.tau_p);
+    const dp=g*G.dZ_nc*(E.rho(b.Tbf)-E.rho(b.Tbc));
+    b.m=Math.sqrt(Math.max(0,K.rho_e*g*G.H_pompe*C.H0_sur_H*b.w*b.w+dp)/K.Rtot);
+    mtot+=b.m;
+  }
+  const mc=mtot*(1-G.f_by), wr=mc/K.m_coeur, P=q*G.P_th;
+  const Tm=s.Tm, Te=s.Tdesc, Ts=2*Tm-Te;
+  const R=K.R_th*(1-K.part_conv+K.part_conv*Math.max(wr,0.02)**(-0.8));
+  const a=dt/(K.C_comb*R);
+  const Tc=(s.Tc+dt*G.f_comb*P/K.C_comb+a*Tm)/(1+a), Qfc=(Tc-Tm)/R;
+  const h=E.hL, cp=E.cp;
+  const dT=(node,T,heat)=>dt*heat/(K.Mnodes[node]*Math.max(3000,cp(T)));
+  const Tm1=Tm+dt*(Qfc+(1-G.f_comb)*P-mc*(h(Ts)-h(Te)))/K.Cn.coeur;
+  const Tps=s.Tps;
+  const Tps1=Tps+dT('ps',Tps,mtot*((1-G.f_by)*h(Ts)+G.f_by*h(Te)-h(Tps)));
+  let retour=0;
+  for(const b of s.bcl) {
+    const {Tbc,Tgv,Tbu,Tbf,m}=b;
+    const cpbar=Math.abs(Tbc-Tgv)>1e-5?(h(Tbc)-h(Tgv))/(Tbc-Tgv):cp(Tbc);
+    const UA=K.UA/(0.16*Math.max(m/K.m_b,1e-8)**(-0.8)+0.84);
+    const Cdot=m*Math.max(3000,cpbar);
+    const Q=Cdot>0?Cdot*(Tbc-b.Tsec)*(-Math.expm1(-UA/Cdot)):0;
+    b.Qgv=Q;
+    b.Tbc=Tbc+dT('bc',Tbc,m*(h(Tps)-h(Tbc)));
+    b.Tgv=Tgv+dT('gv',Tgv,m*(h(Tbc)-h(Tgv))-Q);
+    b.Tbu=Tbu+dT('bu',Tbu,m*(h(Tgv)-h(Tbu))+G.P_pompe*b.w**3);
+    b.Tbf=Tbf+dT('bf',Tbf,m*(h(Tbu)-h(Tbf)));
+    retour+=m*(h(Tbf)-h(Te));
+  }
+  s.Tdesc=Te+dT('desc',Te,retour); s.Tm=Tm1; s.Ts=2*Tm1-s.Tdesc; s.Tc=Tc; s.Tps=Tps1;
+  Object.assign(o,{mtot,mc,wr:mtot/K.m_tot,Tm:Tm1,Qfc,P});
+}
+// GV : M et U (énergie interne) sont intégrés ; inversion saturation analogue à (42)-(43).
+// Cette formulation concerne le domaine diphasique en équilibre de H16.
+function pasSecondaireRef(s,u,dt,K) {
+  const G=K.G,C=K.C,o=s.out;
+  const ouverts=s.bcl.filter((b,i)=>u.viv[i]);
+  const n=ouverts.length, Ph=n?ouverts.reduce((v,b)=>v+b.Ps,0)/n:1;
+  const T=s.turbine;
+  if(T==='couplee'&&!s.declTurb) {
+    s.charge=clamp(u.turb,0,1);
+    s.tv=clamp(s.tv+dt*clamp((s.charge-s.Pe/G.P_e)/C.T_y,-C.turb_vitesse,C.turb_vitesse),0,1.08);
+  } else if(s.declTurb) { s.tv=Math.max(0,s.tv-2*dt); s.charge=0; }
+  else if(T==='ilotee') {s.charge=C.ilotage; s.tv=clamp(s.tv+dt*clamp((s.charge-s.Pe/G.P_e)/C.T_y,-C.turb_vitesse,C.turb_vitesse),0,1.08);}
+  else if(T==='lancement'||T==='prete') {s.tv=C.turb_vide*G.p2/Math.max(Ph,10); s.Nturb=Math.min(1500,s.Nturb+25*dt); if(s.Nturb>=1500)s.turbine='prete';}
+  else {s.tv=0;s.charge=0;}
+  const W_turb=n?s.tv*K.k_turb*Ph:0;
+  // GCT et autres auxiliaires : commandes existantes conservées, non qualifiées.
+  const enPuissance=T==='couplee'||T==='ilotee';
+  const gct=s.condenseur&&n?clamp(enPuissance?(s.Tm-TmoyReference(K,s.charge)-1.5)/5:(Ph-u.gctConsigne)/5,0,1):0;
+  s.gct=gct;
+  const W_gct=gct*0.60*K.k_turb*Ph;
+  const phi=W_turb/K.W_vap;
+  const Taeeq=Math.max(20,E.Tsat(29.3*Math.max(phi,0.001))-E.Tsat(29.3)+229.5);
+  s.Tae+=(Taeeq-s.Tae)*(-Math.expm1(-dt/C.tau_ae));
+  // Calage au nominal de la table interpolée.
+  const hae=E.hAE(s.Tae);
+  let W_ae_tot=0,W_atm=0,W_asg_tot=0;
+  for(let i=0;i<K.NB;i++) {
+    const b=s.bcl[i], Ps=b.Ps;
+    b.vivOuv=u.viv[i];
+    const N=b.Veau/K.V_eau0, niv=50*N;
+    const W_col=b.vivOuv?(W_turb+W_gct)/Math.max(n,1):0;
+    // Les décharges existantes restent indicatives et non validées hors domaine normal.
+    const W_a=0,W_s=0,W_br=0;
+    const W_out=W_col+W_a+W_s+W_br;
+    let cmd=0;
+    if(s.are&&u.alim[i]) {
+      if(u.aeAuto) {
+        b.IN=clamp(b.IN+dt*C.K_N/C.T_I*(1-N),-K.m_vap0,K.m_vap0);
+        cmd=clamp(W_out+C.K_N*(1-N)+b.IN,0,C.ae_max*K.m_vap0);
+      } else cmd=clamp(u.ae,0,C.ae_max)*K.m_vap0;
+    }
+    b.Wae=cmd;
+    const W_asg=0, W_f=0;
+    const Mnew=b.Msec+dt*(cmd-W_out);
+    const Unew=b.Usec+dt*(b.Qgv+cmd*hae-W_out*E.hg(Ps));
+    if(Mnew>0) {
+      const r=etatPzr(Mnew,Unew,C.V_sec,Ps);
+      b.Msec=Mnew;b.Usec=Unew;b.Ps=r.P;b.Tsec=E.Tsat(r.P);b.Veau=r.Vliq;
+      b.Ms=b.Veau/E.vf(r.P);b.niv=50*b.Veau/K.V_eau0;
+      b.horsDomaine=!(r.x>=0&&r.x<=1);
+    } else b.horsDomaine=true;
+    if(b.horsDomaine) s.horsDomaine='GV hors domaine diphasique H16';
+    b.Wvap=W_out;b.Wcol=W_col;b.Watm=0;b.asg=false;b.soupGV=false;
+    W_ae_tot+=b.Wae;
+  }
+  const PT=Math.max(0,C.P_meca0*(1.029*phi-0.029));
+  s.PHP=C.F_HP*PT;s.PBP+=((1-C.F_HP)*PT-s.PBP)*(-Math.expm1(-dt/3));
+  s.Pmeca=s.PHP+s.PBP;
+  s.Pe=(T==='couplee'||T==='ilotee')?C.eta_alt*s.Pmeca:0;
+  s.Pnet=Math.max(0,s.Pe-C.P_aux);
+  s.energie+=s.Pe*dt/3.6e9;
+  Object.assign(o,{Ph,nViv:n,W_turb,W_gct,W_atm,W_ae:W_ae_tot,W_asg:W_asg_tot,Qcond:Math.max(0,s.bcl.reduce((v,b)=>v+b.Qgv,0)-s.Pe),Tae:s.Tae,PeNet:s.Pnet});
 }
 
 REP.thermo = { calibrer, profilRadial, niveauProgramme, TmoyReference, masseBoucles, pasPrimaire, crayon, initPzr, etatPzr, pasPressuriseur, pasSecondaire };

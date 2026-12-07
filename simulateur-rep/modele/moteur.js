@@ -18,7 +18,7 @@ const E = REP.eau, C = REP.COMMUN, N = REP.neutronique, TH = REP.thermo, SU = RE
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 function etatDeBase(K, puissance) {
-  const G = K.G, p = puissance;
+  const G = K.G, C = K.C || REP.COMMUN, p = puissance;
   const s = {
     t: 0, prerol: true,
     // neutronique
@@ -42,7 +42,16 @@ function etatDeBase(K, puissance) {
     Tsec: E.Tsat(Ps), Ps, Ms: G.M_gv, Wae: K.m_vap0 * p, Wvap: K.m_vap0 * p, Wcol: 0, Watm: 0, niv: 50, asg: false, gcta: 0,
     vivOuv: true, rtgv: 0, fuite: 0, brecheVap: 0, Mfuite: 0, act: 1,
   });
-  const nivPzr = TH.niveauProgramme(K, (s.Tps + G.T_e) / 2);
+  if(K.reference) {
+    s.source=0; s.Tae=229.5; s.PHP=C.F_HP*C.P_meca0*p; s.PBP=(1-C.F_HP)*C.P_meca0*p; s.Pmeca=s.PHP+s.PBP; s.Pnet=Math.max(0,s.Pe-C.P_aux);
+    for(const b of s.bcl) {
+      b.Tgv=p===1?K.T_gv0:G.T_e; b.Veau=C.V_eau0; b.IN=0;
+      b.Ms=b.Veau/E.vf(b.Ps);
+      const Mv=(C.V_sec-b.Veau)/E.vg(b.Ps);
+      b.Msec=b.Ms+Mv; b.Usec=b.Ms*E.hf(b.Ps)+Mv*E.hg(b.Ps)-b.Ps*1e5*C.V_sec;
+    }
+  }
+  const nivPzr = TH.niveauProgramme(K, K.reference?s.Tm:(s.Tps + G.T_e) / 2);
   TH.initPzr(s, K, G.p1, nivPzr);
   s.Mprim = TH.masseBoucles(s, K) + s.Mpz;
   return s;
@@ -59,8 +68,8 @@ function commandesDefaut(s, K) {
 
 /* ------------------------------------------------------------------ PAS DE CALCUL ------------------------------------------------------------------ */
 function pas(s, u, dt, K) {
-  if (s.fusion) return;
-  const o = s.out;
+  if (s.fusion || (K.reference && s.horsDomaine)) return;
+  const o = s.out, C = K.C || REP.COMMUN;
   s.t += dt;
   // --- événements différés ---
   if (s.tRetourReseau && s.t > s.tRetourReseau) { s.tRetourReseau = 0; s.reseau = true; REP.evt(s, 'Le réseau est de nouveau disponible : la tranche peut être recouplée'); }
@@ -77,16 +86,17 @@ function pas(s, u, dt, K) {
   // --- déplacement des grappes ---
   if (s.aar) {
     const v = dt / C.t_chute;
-    s.xR = Math.min(1, s.xR + v); s.xS = Math.min(1, s.xS + v);
+    if(!K.reference) s.xR = Math.min(1, s.xR + v); s.xS = Math.min(1, s.xS + v);
     u.R = C.pas_max * (1 - s.xR); u.S = false;
   } else {
     const cibleR = 1 - clamp(u.R, 0, C.pas_max) / C.pas_max;
-    s.xR += clamp(cibleR - s.xR, -C.v_R * dt / C.pas_max, C.v_R * dt / C.pas_max);
+    s.xR += K.reference && !u.autoR ? cibleR-s.xR : clamp(cibleR - s.xR, -C.v_R * dt / C.pas_max, C.v_R * dt / C.pas_max);
     const cibleS = u.S ? 0 : 1;
     s.xS += clamp(cibleS - s.xS, -C.v_S * dt / C.pas_max, C.v_S * dt / C.pas_max);
   }
 
   // --- 1. neutronique : (35) puis (1) à (7) ---
+  if(K.reference) s.source = s.demarrageSousSource ? 1e-5 : 0;
   const rho = N.reactivite(s, C, K.ref);
   const sur = N.pasCinetique(s, rho.total, dt, C, K.ref);
   s.sur += (sur - s.sur) * Math.min(1, dt / 2);
@@ -94,7 +104,7 @@ function pas(s, u, dt, K) {
   if (!s.prerol) N.pasXenon(s, dt, C);
 
   // --- automatismes de sûreté, fuites, appoints ---
-  o.Tmoy = s.bcl.reduce((a, b) => a + (b.Tbc + b.Tbf) / 2, 0) / K.NB;
+  o.Tmoy = K.reference?s.Tm:s.bcl.reduce((a, b) => a + (b.Tbc + b.Tbf) / 2, 0) / K.NB;
   const x = SU.pasSurete(s, u, dt, K);
 
   // --- 2 à 4. hydraulique, combustible, eau ---
@@ -104,6 +114,14 @@ function pas(s, u, dt, K) {
   TH.crayon(s, K);
   // --- secondaire ---
   TH.pasSecondaire(s, u, dt, K);
+  if(K.reference && !s.prerol && !s.horsDomaine) {
+    // Les protections de la fiche sont des limites du domaine pédagogique ici ;
+    // la simulation s'arrête plutôt que d'extrapoler une réponse accidentelle.
+    if(s.aar || s.IS || s.soupape || s.declTurb || s.bcl.some(b=>!b.vivOuv||b.pompeHS) || !s.elec || !s.are || u.pompes.some(x=>!x) || u.alim.some(x=>!x) || s.P<C.aar_P_bas || s.P>C.aar_P_haut || o.wr<C.aar_debit || s.n>C.aar_flux || s.bcl.some(b=>b.Veau/K.V_eau0<0.6)) {
+      s.horsDomaine='Sortie du domaine de fonctionnement normal (modèle de référence)';
+    }
+    if(s.horsDomaine) REP.evt(s,s.horsDomaine+' — calcul arrêté ; modèle historique disponible.','alarme');
+  }
 
   o.rho = rho; o.q = q;
   o.Tbc = Math.max(...s.bcl.map(b => b.Tbc));
@@ -118,9 +136,12 @@ const ETATS = {
   arret: { nom: 'Arrêt à chaud (réacteur sous-critique)' },
 };
 
+function GardeConsigne(K) {return K.G.p2_zero;}
 function creer(opt) {
-  opt = Object.assign({ palier: 900, cycle: 'milieu', etat: 'nominal' }, opt);
-  const K = TH.calibrer(opt.palier, opt.cycle);
+  opt = Object.assign({ palier: 1300, cycle: 'reference', etat: 'nominal' }, opt);
+  const K = TH.calibrer(opt.palier, opt.cycle), C = K.C || REP.COMMUN;
+  // Les scénarios historiques de démarrage/incident ne sont pas recalés sur les fiches.
+  if(K.reference && opt.etat!=='nominal') return creer({...opt,cycle:'milieu'});
   let s, u;
   if (opt.etat === 'arret') {
     s = etatDeBase(K, 0);
@@ -136,9 +157,10 @@ function creer(opt) {
     s = etatDeBase(K, 1);
     u = commandesDefaut(s, K);
   }
+  if(K.reference) {u.R=C.pas_max*(1-s.xR);u.gctConsigne=GardeConsigne(K);}
   // pré-calcul : on laisse le modèle se poser sur son équilibre exact
-  for (let i = 0; i < 4000; i++) pas(s, u, 0.1, K);
-  if (opt.etat !== 'arret') {      // on annule l'écart résiduel de réactivité pour partir exactement à 100 %
+  for (let i = 0; i < (K.reference?1:4000); i++) pas(s, u, 0.1, K);
+  if (!K.reference && opt.etat !== 'arret') {      // on annule l'écart résiduel de réactivité pour partir exactement à 100 %
     for (let k = 0; k < 6; k++) { s.rhoExt -= s.out.rho.total; s.n = 1; s.Cn = N.precurseursEquilibre(1, C, K.ref); for (let i = 0; i < 1500; i++) pas(s, u, 0.1, K); }
   }
   s.t = 0; s.prerol = false; s.events = []; s.energie = 0; s.rejets = 0; s.sur = 0;
@@ -147,11 +169,11 @@ function creer(opt) {
   const sim = {
     s, u, K, opt,
     avancer(duree, dtMax) {
-      const nPas = Math.max(1, Math.ceil(duree / (dtMax || 0.1))), dt = duree / nPas;
+      const nPas = Math.max(1, Math.ceil(duree / (K.reference?Math.min(dtMax||0.1,0.1):(dtMax||0.1)))), dt = duree / nPas;
       for (let i = 0; i < nPas; i++) pas(s, u, dt, K);
     },
     action(nom, arg) { return ACTIONS[nom] ? ACTIONS[nom](s, u, K, arg) : 'action inconnue'; },
-    incident(id) { return SU.declencherIncident(s, u, K, id); },
+    incident(id) { return K.reference ? false : SU.declencherIncident(s, u, K, id); },
   };
   return sim;
 }
