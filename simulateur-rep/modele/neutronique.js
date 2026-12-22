@@ -37,7 +37,7 @@ function reactivite(s, C, ref) {
   return r;
 }
 
-/* (1) à (7) : cinétique ponctuelle, schéma d'Euler implicite (le système est raide car Λ ≈ 20 µs).
+/* (1) à (7) : cinétique ponctuelle, schéma d'Euler implicite (le système est raide car Λ = 31 µs).
    s.n : population neutronique normalisée (1 = 100 %), s.Cn[i] : précurseurs.
    rho_pcm : réactivité totale. Renvoie le taux de démarrage en décades par minute. */
 function pasCinetique(s, rho_pcm, dt, C, ref) {
@@ -65,7 +65,7 @@ function precurseursEquilibre(n, C, ref) {
 }
 
 /* Puissance résiduelle : s.res[j] suit a_j·n avec la constante de temps tau_j.
-   Renvoie la puissance totale en fraction de la puissance nominale ((36) : P = P0·n + P_résiduelle). */
+   Renvoie la puissance totale en fraction de la puissance nominale (équation 36 : dépôt immédiat pondéré + 23 contributions différées). */
 function pasPuissance(s, dt, C) {
   let somme = 0, sa = 0;
   for (let j = 0; j < C.res_a.length; j++) {
@@ -81,7 +81,7 @@ function pasPuissance(s, dt, C) {
    dI/dt = λI·(n − I)
    dX/dt = (λX + σφ)·(γX·n + γI·I)/(γI + γX) − (λX + σφ·n)·X                     */
 function pasXenon(s, dt, C) {
-  const n = C === REP.REFERENCE ? s.n : Math.min(s.n, 2);
+  const n = s.n;
   s.iode += dt * C.lambda_I * (n - s.iode);
   const prod = (C.lambda_X + C.sigphi_X) * (C.gamma_X * n + C.gamma_I * s.iode) / (C.gamma_I + C.gamma_X);
   const k = C.lambda_X + C.sigphi_X * n;

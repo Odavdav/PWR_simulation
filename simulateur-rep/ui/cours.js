@@ -73,10 +73,10 @@ const quand = t => `<div style="margin-top:7px;border-left:3px solid #ffb020;pad
 const COURS = [
   /* ------------------------------ PARTIE 1 : COMPRENDRE ------------------------------ */
   { titre: 'Bienvenue ! Un petit cours avant de jouer',
-    texte: sim => `<p>Ce simulateur reproduit une vraie centrale nucléaire française de type <b>REP</b> (réacteur à eau sous pression), comme celles qui fournissent environ <b>deux tiers de l'électricité</b> du pays.</p>
+    texte: sim => `<p>Ce simulateur pédagogique représente une centrale simplifiée de type <b>REP</b> (réacteur à eau sous pression), à partir des équations de l’équipe.</p>
       <p>Avant de toucher à quoi que ce soit, on va comprendre <b>comment ça marche</b>, avec des comparaisons du quotidien. Aucune connaissance préalable n'est nécessaire.</p>
       <p>Le temps est <b>figé</b> : prenez celui de lire. Le bouton « Suivant » avance, la flèche ◀ revient en arrière, et vous pouvez quitter à tout moment.</p>
-      ${sect('Au programme')}<ul><li>Partie 1 : la physique, en 14 étapes</li><li>Partie 2 : l'écran, bouton par bouton</li></ul>` },
+      ${sect('Au programme')}<ul><li>Partie 1 : la physique, en 14 étapes</li><li>Partie 2 : les résultats et le domaine de validité</li></ul>` },
 
   { cible: '#synoptique', titre: '1 · Une centrale, c\'est une grosse bouilloire',
     texte: `<p>Une bouilloire chauffe de l'eau jusqu'à la vapeur. Une centrale fait <b>exactement pareil</b>, en beaucoup plus grand : on chauffe de l'eau, elle devient de la vapeur, et la vapeur fait tourner une <b>turbine</b> (comme le vent fait tourner une éolienne). La turbine entraîne un <b>alternateur</b>, qui fabrique l'électricité (comme la dynamo d'un vélo).</p>
@@ -106,8 +106,8 @@ const COURS = [
       <ul><li><b>Elle emporte la chaleur</b> vers la turbine (elle entre à ${f0(sim.K.G.T_e)} °C et ressort à ${f0(sim.K.G.T_s)} °C).</li><li><b>Elle ralentit les neutrons.</b> Ils sortent très rapides, trop pour casser facilement un noyau : en rebondissant sur les molécules d'eau, ils ralentissent et deviennent efficaces. C'est le <b>modérateur</b>.</li></ul>
       ${astuce('Une balle de ping-pong lancée à toute vitesse traverse un nuage de billes sans rien casser ; ralentie, elle se laisse attraper. L\'eau est ce « tapis qui freine ».')}` },
 
-  { cible: '#syn-cuve', titre: '6 · La sécurité naturelle du réacteur',
-    texte: `<p>Quand l'eau <b>chauffe</b>, elle se dilate et devient <b>moins dense</b> : elle ralentit moins bien les neutrons. La réaction en chaîne <b>faiblit toute seule</b>. Quand l'eau <b>refroidit</b>, c'est l'inverse.</p>
+  { cible: '#syn-cuve', titre: '6 · Les contre-réactions thermiques',
+    texte: `<p>Quand l'eau <b>chauffe</b>, elle se dilate et devient <b>moins dense</b> : elle ralentit moins bien les neutrons. Dans le modèle de référence, la réaction en chaîne est <b>freinée</b>. Quand l'eau <b>refroidit</b>, c'est l'inverse.</p>
       <p>Résultat : si le réacteur produit trop de chaleur, <b>il se freine lui-même</b>, sans qu'aucune machine n'intervienne. C'est une loi de la physique, pas un automatisme.</p>
       ${astuce('Comme un feu de cheminée qui s\'étoufferait de lui-même s\'il devenait trop vif. Vous verrez cet effet à l\'œuvre dans la mission 1 : on ne règle que la turbine, et le réacteur suit.')}` },
 
@@ -123,11 +123,11 @@ const COURS = [
 
   { cible: '#syn-cuve', titre: '9 · Même arrêté, le cœur reste chaud',
     texte: `<p>Quand la réaction en chaîne est stoppée, la chaleur ne disparaît pas d'un coup. Les morceaux d'atomes créés par les fissions sont instables et continuent de se désintégrer en chauffant : c'est la <b>puissance résiduelle</b>.</p>
-      <ul><li><b>Environ 6 %</b> de la puissance nominale juste après l'arrêt</li><li><b>Environ 1,5 %</b> après un quart d'heure</li><li>Encore de la chaleur pendant des jours</li></ul>
+      <p>La fiche V3 représente cette mémoire thermique par 23 groupes. L’arrêt complet n’est pas calculé par cette version.</p>
       <p>Pour un réacteur de ce type, cela représente encore plusieurs dizaines de mégawatts qu'il faut <b>toujours évacuer</b>, sinon le combustible surchauffe.</p>
       ${astuce('Une plaque de cuisson éteinte reste brûlante un long moment. Ici, c\'est la même chose, en beaucoup plus intense : on arrête la réaction, mais on ne peut pas arrêter de refroidir.')}` },
 
-  { cible: '#synoptique', titre: '10 · Trois circuits qui ne se mélangent jamais',
+  { cible: '#synoptique', titre: '10 · Trois circuits séparés en fonctionnement normal',
     texte: `${SCHEMA_CIRCUITS}
       <p><b>① Le primaire</b> : l'eau du réacteur. Elle passe dans le cœur, devient radioactive, chauffe, puis va réchauffer le circuit suivant. Elle tourne en boucle fermée.</p>
       <p><b>② Le secondaire</b> : une autre eau, jamais en contact avec la première. Elle se transforme en vapeur, fait tourner la turbine, puis redevient liquide.</p>
@@ -141,17 +141,16 @@ const COURS = [
   { cible: tousGV, titre: '12 · Le générateur de vapeur : l\'échangeur',
     texte: sim => `<p>C'est ici que les deux circuits se rencontrent <b>sans se toucher</b>. L'eau chaude du primaire circule dans des milliers de petits tubes en U ; autour de ces tubes, l'eau du secondaire chauffe et bout.</p>
       <p>La chaleur traverse la paroi des tubes, mais <b>l'eau radioactive reste à l'intérieur</b>. Il y a ${sim.K.NB} générateurs de vapeur sur cette centrale, un par boucle.</p>
-      ${astuce('C\'est comme un radiateur de chauffage central : l\'eau chaude reste dans le tuyau et chauffe la pièce à travers le métal. Que se passe-t-il si un tube se perce ? C\'est justement l\'accident RTGV que vous découvrirez plus tard.')}` },
+      ${astuce('C\'est comme un radiateur de chauffage central : l\'eau chaude reste dans le tuyau et chauffe la pièce à travers le métal. Que se passe-t-il si un tube se perce ? Cette situation est expliquée, mais pas simulée ici.')}` },
 
   { cible: '#syn-turbine, #syn-alt, #syn-cond', titre: '13 · Turbine, alternateur, condenseur',
-    texte: sim => `<p>La vapeur arrive sur la <b>turbine</b> et la fait tourner à <b>1500 tours par minute</b>, comme l'eau d'une rivière fait tourner un moulin. L'<b>alternateur</b> branché dessus produit <b>${f0(sim.K.G.P_e / 1e6)} MW</b> d'électricité envoyés sur le réseau.</p>
+    texte: sim => `<p>La vapeur arrive sur la <b>turbine</b> et la fait tourner à <b>1500 tours par minute</b>, comme l'eau d'une rivière fait tourner un moulin. L'<b>alternateur</b> branché dessus produit <b>${f0(sim.K.G.P_e / 1e6)} MW</b> de puissance électrique brute.</p>
       <p>À la sortie, la vapeur passe dans le <b>condenseur</b> où elle est refroidie et redevient de l'eau, qui repart vers les générateurs de vapeur.</p>
       <p>Il ne devient de l'électricité qu'<b>environ un tiers</b> de la chaleur produite. Les deux autres tiers sont rejetés dans la rivière ou dans l'air : c'est une limite de la physique de tous les moteurs thermiques, pas une perte évitable.</p>` },
 
   { cible: '#verriere', titre: '14 · Plusieurs barrières entre le combustible et vous',
     texte: `${SCHEMA_BARRIERES}
-      <p>La radioactivité est enfermée derrière <b>trois barrières</b>, comme des poupées russes : si l'une cède, les autres tiennent. Des systèmes de secours surveillent en permanence et s'affichent sur la <b>verrière</b> d'alarmes, en bas.</p>
-      ${astuce('<b>Une centrale peut-elle exploser comme une bombe ?</b> Non : son uranium est enrichi à 3 à 5 %, une bombe en demande plus de 90 %. Le vrai risque est que le cœur, mal refroidi, fonde. Toute la sûreté consiste à l\'éviter.')}` },
+      <p>La radioactivité est enfermée derrière <b>trois barrières</b>, comme des poupées russes : si l'une cède, les autres tiennent. Des systèmes de secours surveillent en permanence et s'affichent sur la <b>verrière</b> d'alarmes, en bas.</p>` },
 
   { titre: 'Ce qu\'il faut retenir de la partie 1',
     texte: `<ul>
@@ -161,175 +160,12 @@ const COURS = [
       <li>L'eau <b>ralentit les neutrons</b> : si elle chauffe, la réaction se freine toute seule.</li>
       <li>Même arrêté, le cœur reste chaud : il faut <b>toujours le refroidir</b>.</li>
       <li>Trois circuits, <b>trois barrières</b>, des automatismes de secours.</li></ul>
-      <p>Place à la partie 2 : l'écran de la salle de commande, <b>bouton par bouton</b>.</p>` },
+      <p>Place à la partie 2 : l'écran de la salle de commande, <b>les résultats et le domaine de validité</b>.</p>` },
 
-  /* ------------------------------ PARTIE 2 : LES COMMANDES ------------------------------ */
-  { cible: '#synoptique', titre: 'Partie 2 · Le schéma de la centrale',
-    texte: `<p>Le schéma est <b>vivant</b>. Les couleurs des tuyaux suivent la <b>température</b> : bleu pour froid, rouge pour chaud. Les petits tirets qui défilent montrent le <b>débit</b>. Les niveaux d'eau montent et descendent.</p>
-      <p>À gauche, le bâtiment réacteur (cuve, pompes, pressuriseur, générateurs de vapeur). À droite, la salle des machines (turbine, alternateur, condenseur).</p>
-      <p>Chaque élément du schéma peut être survolé avec la souris pour qu'il explique son rôle.</p>` },
-
-  { cible: '#cad-n, #cad-pe', titre: 'Cadrans · Les deux puissances',
-    texte: `<p><b>Puissance réacteur</b> (en % de la puissance nominale) : la chaleur produite par les fissions. 100 % est le fonctionnement normal. Au-dessus de 102 % le cadran devient orange, à 109 % le réacteur s'arrête tout seul.</p>
-      <p><b>Puissance électrique</b> (en MW) : ce que l'alternateur envoie réellement sur le réseau.</p>
-      ${astuce('On retrouve le rendement vu plus haut : la puissance électrique est environ le tiers de la puissance thermique du réacteur.')}` },
-
-  { cible: '#cad-tm', titre: 'Cadran · La température moyenne',
-    texte: `<p>C'est la température moyenne de l'eau du primaire. Le petit <b>repère violet</b> est la valeur <b>à tenir</b> : elle change avec la puissance demandée.</p>
-      <p>Piloter le réacteur, c'est en grande partie garder l'aiguille sur ce repère. La partie orange, au-dessus, est une zone à éviter.</p>` },
-
-  { cible: '#cad-p, #cad-np', titre: 'Cadrans · Pression et niveau du pressuriseur',
-    texte: `<p><b>Pression primaire</b> : doit rester près de <b>155 bar</b>. Trop basse, l'eau risque de bouillir. Trop haute, le circuit est en danger. Les zones colorées indiquent les seuils de protection.</p>
-      <p><b>Niveau du pressuriseur</b> : la hauteur d'eau dans le réservoir. Il monte quand l'eau chauffe (elle se dilate) et baisse quand elle refroidit ou fuit.</p>
-      ${astuce('Le niveau du pressuriseur est le meilleur témoin de ce qui arrive à l\'eau du circuit primaire, comme la jauge d\'un vase d\'expansion.')}` },
-
-  { cible: '#cad-mg, #cad-tc, #cad-wr', titre: 'Cadrans · Marge, combustible, débit',
-    texte: `<p><b>Marge à la saturation</b> : l'écart avec l'ébullition. Plus elle est grande, mieux c'est. À zéro, l'eau bout.</p>
-      <p><b>Température du centre du combustible</b> : celle du centre de la pastille du crayon le plus chaud. L'uranium fond vers 2840 °C, ce qu'il ne faut jamais atteindre.</p>
-      <p><b>Débit primaire</b> : la vitesse de circulation de l'eau dans le cœur. Les pompes s'arrêtent, il en reste quelques pour cent par simple circulation naturelle.</p>` },
-
-  { cible: '#g-curseurs', titre: 'Les curseurs : comment on les lit',
-    texte: `<p>Les curseurs verticaux pilotent la centrale. Pour chacun :</p>
-      <ul><li>La <b>poignée blanche</b> est ce que vous <b>demandez</b>. Glissez-la, ou utilisez la molette ou les boutons − et +.</li><li>Le <b>trait orange</b> est ce qui se passe <b>réellement</b>. Il met du temps à suivre : une grappe, une turbine, une concentration de bore ne bougent pas instantanément.</li></ul>
-      ${astuce('C\'est comme le thermostat d\'une maison : vous réglez 20 °C, mais la pièce met du temps à y arriver.')}` },
-
-  { cible: '#sl-turb', titre: 'Curseur · Charge turbine',
-    texte: `<p>La puissance électrique <b>demandée</b> par le réseau, en % de la puissance nominale. C'est la <b>commande la plus importante</b> : dans un réacteur à eau sous pression, <b>la turbine commande et le réacteur suit</b>.</p>
-      <p>Quand la turbine prend moins de vapeur, l'eau du primaire chauffe, et la réaction faiblit toute seule.</p>
-      ${quand('pour augmenter ou baisser la production d\'électricité, par exemple quand la consommation du pays diminue la nuit.')}` },
-
-  { cible: '#sl-R', titre: 'Curseur · Barres R (les grappes de régulation)',
-    texte: `<p>Position des grappes de régulation, en « pas » extraits : <b>225</b> = entièrement sorties du cœur, <b>0</b> = entièrement enfoncées.</p>
-      <p>Elles se déplacent vite mais pas instantanément (72 pas par minute au maximum), d'où le trait orange pour la position réelle. Pilotage automatique actif, le curseur bouge tout seul.</p>
-      ${quand('pour garder la température moyenne sur son repère violet quand vous pilotez à la main.')}` },
-
-  { cible: '#sl-bore', titre: 'Curseur · Bore',
-    texte: `<p>La <b>concentration de bore</b> dans l'eau du primaire, en « ppm » (millionièmes). Plus elle est élevée, plus la réaction est freinée.</p>
-      <p>On la change lentement : 10 ppm par minute au plus. En fonctionnement normal, le bore sert à compenser l'usure du combustible et le xénon, pour garder les grappes presque toutes sorties.</p>
-      ${quand('pour les changements lents, sur plusieurs heures. Pour un changement rapide, on utilise les grappes.')}` },
-
-  { cible: '#sl-gct', titre: 'Curseur · Consigne GCT (le contournement)',
-    texte: `<p>Le GCT est une <b>soupape géante</b> qui envoie la vapeur directement au condenseur sans passer par la turbine. Elle s'ouvre quand la pression de vapeur dépasse la consigne que vous réglez.</p>
-      <p>Baisser la consigne, c'est évacuer davantage de vapeur : le primaire <b>se refroidit</b>.</p>
-      ${quand('quand la turbine est déclenchée (la vapeur doit aller quelque part) ou pour refroidir volontairement la centrale après un accident.')}` },
-
-  { cible: '#sl-pzr', titre: 'Curseur · Consigne de pression primaire',
-    texte: `<p>La pression que le pressuriseur cherche à tenir : normalement <b>155 bar</b>. S'il est trop bas, ses chaufferettes se mettent en route. Trop haut, l'aspersion fait redescendre.</p>
-      ${quand('pas en fonctionnement normal. On la baisse volontairement dans certains accidents, par exemple pour faire cesser une fuite de générateur de vapeur.')}` },
-
-  { cible: '#g-reacteur', si: complet, titre: 'Commandes du réacteur',
-    texte: `<p>Cette zone regroupe tout ce qui touche à la réaction en chaîne :</p>
-      <ul><li><b>Pilotage automatique</b> des grappes</li><li><b>Barres d'arrêt</b> (groupe S)</li><li><b>Arrêt d'urgence</b> (AAR) et son <b>réarmement</b></li></ul>
-      <p>Les cadenas 🔒 sont des commandes qui seront débloquées au fil des missions.</p>` },
-
-  { cible: '#c-autoR', titre: 'Case · Pilotage automatique des grappes',
-    texte: `<p>Cochée, un automate déplace tout seul les grappes R pour garder la température moyenne sur son repère, comme un <b>régulateur de vitesse</b> de voiture.</p>
-      <p>Décochée, c'est vous qui conduisez, comme avec un volant sans assistance.</p>
-      ${quand('laissez-la cochée pour débuter. On la décoche pour apprendre à piloter à la main (mission 2).')}` },
-
-  { cible: '#b-S', titre: 'Bouton · Barres d\'arrêt (groupe S)',
-    texte: `<p>Les barres d'arrêt sont des grappes de <b>sécurité</b>. En fonctionnement, elles sont <b>entièrement sorties</b> et ne servent à rien, comme un frein d'urgence qu'on n'utilise pas. Elles retombent toutes seules lors d'un arrêt automatique.</p>
-      ${quand('uniquement pour démarrer le réacteur : il faut d\'abord les sortir (mission 4).')}` },
-
-  { cible: '#btn-aar', titre: 'Bouton · Arrêt d\'urgence (AAR)',
-    texte: `<p>Le <b>gros bouton rouge</b>. Il fait tomber toutes les grappes dans le cœur en 2 secondes : la réaction en chaîne s'arrête presque immédiatement.</p>
-      <p>Mais la <b>puissance résiduelle</b> demeure (environ 6 % au début) : il faut continuer à refroidir. Les automatismes de la centrale déclenchent aussi cet arrêt tout seuls quand un seuil de sécurité est dépassé.</p>
-      ${quand('au moindre doute sur la sûreté. Arrêter un réacteur n\'est jamais une faute.')}` },
-
-  { cible: '#b-rearm', titre: 'Bouton · Réarmer l\'AAR',
-    texte: `<p>Après un arrêt, on ne peut pas rouvrir les grappes tant que <b>la cause</b> de l'arrêt <b>n'est pas supprimée</b>. Ce bouton les autorise à bouger de nouveau, quand c'est sans danger.</p>
-      ${quand('après un arrêt, quand le problème est réglé et que vous voulez redémarrer.')}` },
-
-  { cible: '#g-primaire', si: complet, titre: 'Commandes du circuit primaire',
-    texte: `<p>Tout ce qui touche à l'eau du réacteur : les <b>pompes</b>, le <b>pressuriseur</b> et ses organes (chaufferettes, aspersion, soupape) et l'<b>injection de sécurité</b>.</p>
-      <p>Chaque rangée a des boutons : <b style="color:#7be0b5">vert</b> signifie actif, gris inactif, <b style="color:#ff8f8f">rouge</b> signifie coupé.</p>` },
-
-  { cible: '#r-pompes', titre: 'Boutons · Les pompes primaires',
-    texte: sim => `<p>Une pompe par boucle (${sim.K.NB} ici). Elles font <b>circuler l'eau</b> dans le cœur à très fort débit, comme le circulateur d'un chauffage central.</p>
-      <p>Si elles s'arrêtent, il reste un petit débit par <b>circulation naturelle</b> : l'eau chaude monte, l'eau froide descend, comme une cheminée.</p>
-      ${quand('pas en fonctionnement normal. On les arrête pour étudier la circulation naturelle (mission 5).')}` },
-
-  { cible: '#b-pzrAuto, #b-chauf, #b-asp', titre: 'Boutons · Régulation de pression, chaufferettes, aspersion',
-    texte: `<p><b>Auto</b> : le pressuriseur règle la pression tout seul, comme un thermostat.</p>
-      <p><b>Chauff.</b> (les chaufferettes) : des résistances qui vaporisent de l'eau et <b>font monter</b> la pression.</p>
-      <p><b>Aspersion</b> : de l'eau froide est pulvérisée dans la vapeur, qui se condense, et la pression <b>baisse</b>. Elle demande au moins une pompe primaire en service.</p>
-      ${quand('on laisse « Auto » enclenché. On passe en manuel pour voir comment la pression réagit.')}` },
-
-  { cible: '#b-soupOuv, #b-soupIsol', titre: 'Boutons · Soupape du pressuriseur',
-    texte: `<p>La <b>soupape</b> protège le circuit : elle s'ouvre toute seule si la pression dépasse 166 bar, comme celle d'une cocotte-minute qui siffle. On peut aussi l'<b>ouvrir à la main</b> pour baisser vite la pression.</p>
-      <p>Si elle reste <b>coincée ouverte</b>, l'eau du primaire s'échappe : c'est un accident. Le bouton <b>Isoler</b> ferme la ligne en amont.</p>
-      ${quand('« Isoler » seulement si la soupape ne se referme plus.')}` },
-
-  { cible: '#b-is, #b-isStop', titre: 'Boutons · Injection de sécurité (IS)',
-    texte: `<p>Des pompes puissantes qui <b>injectent de l'eau froide chargée en bore</b> dans le circuit, pour le remplir et étouffer la réaction. Elles démarrent toutes seules sous 121 bar.</p>
-      <p>On ne les arrête que lorsque le primaire est de nouveau sous contrôle (niveau pressuriseur et marge à la saturation suffisants), sinon elles remplissent trop le circuit.</p>
-      ${quand('en cas de fuite du circuit primaire. Elles sont là pour compenser l\'eau perdue.')}` },
-
-  { cible: '#g-secondaire', si: complet, titre: 'Commandes du circuit secondaire',
-    texte: `<p>Tout ce qui touche à la vapeur et à la turbine : <b>démarrage de la turbine</b>, <b>vannes</b> d'isolement des générateurs de vapeur, et <b>alimentation en eau</b> de ces générateurs.</p>` },
-
-  { cible: '#b-lancer, #b-coupler, #b-declT', titre: 'Boutons · Lancer, coupler, déclencher la turbine',
-    texte: `<p><b>Lancer</b> : on amène la turbine à 1500 tours par minute avec un peu de vapeur (il faut au moins 3 % de puissance réacteur).</p>
-      <p><b>Coupler</b> : on branche l'alternateur sur le réseau électrique. La centrale commence à produire.</p>
-      <p><b>Déclencher</b> : on coupe brutalement la vapeur de la turbine. Elle part alors au condenseur par le contournement (GCT).</p>
-      ${quand('pour démarrer une centrale arrêtée (mission 4). « Déclencher » arrive aussi automatiquement après un arrêt du réacteur.')}` },
-
-  { cible: '#r-viv, #r-alim', titre: 'Boutons · Vannes vapeur et alimentation en eau',
-    texte: `<p><b>Vannes vapeur</b> (une par générateur de vapeur) : fermées, elles <b>isolent</b> un générateur du reste du circuit vapeur.</p>
-      <p><b>Alimentation</b> : coupe l'arrivée d'eau dans un générateur de vapeur.</p>
-      <p>Ces deux boutons servent surtout à <b>isoler un générateur de vapeur accidenté</b>, par exemple après une rupture de tube, pour que la radioactivité ne se répande pas dans la salle des machines.</p>` },
-
-  { cible: '#r-asg', titre: 'Boutons · Alimentation de secours (ASG)',
-    texte: `<p>Les générateurs de vapeur doivent toujours contenir de l'eau pour évacuer la chaleur du cœur. Si l'alimentation normale est perdue, l'<b>ASG</b> prend le relais avec des pompes de secours.</p>
-      <p><b>Auto</b> : elle démarre toute seule si besoin. <b>Marche</b> : on la force. <b>Arrêt</b> : on l'arrête.</p>
-      ${quand('laissez « Auto ». C\'est le remplaçant qui entre sur le terrain quand le titulaire est blessé.')}` },
-
-  { cible: '#verriere', titre: 'La verrière d\'alarmes',
-    texte: `<p>Chaque tuile s'allume quand quelque chose sort de la normale :</p>
-      <ul><li><b style="color:#ff4d4d">Rouge</b> : alarme. Un son retentit et le temps repasse à vitesse normale.</li><li><b style="color:#ffb020">Orange</b> : avertissement.</li><li><b style="color:#37d39b">Vert</b> : un système de secours est en service.</li></ul>
-      <p>Cliquez sur une tuile pour l'acquitter et lire son explication.</p>` },
-
-  { cible: '#onglets', titre: 'Les onglets · Comprendre ce qui se passe',
-    avant: () => onglet('courbes'),
-    texte: `<p>Cinq vues pour comprendre en profondeur ce qui se passe :</p>
-      <ul><li><b>Courbes</b> : l'historique des grandeurs principales, pour voir une tendance.</li><li><b>Bilan de réactivité</b> : qui pousse la réaction vers le haut ou le bas (grappes, bore, température, xénon).</li><li><b>Diagramme pression-température</b> : la distance qui vous sépare de l'ébullition.</li><li><b>Crayon combustible</b> : la température dans une pastille d'uranium, du centre jusqu'à l'eau.</li><li><b>Journal</b> : tout ce qui s'est passé, avec l'heure.</li></ul>` },
-
-  { cible: '#bas', titre: 'Onglet · Bilan de réactivité',
-    avant: () => onglet('reac'),
-    texte: `<p>Chaque ligne est un effet qui agit sur la réaction en chaîne : les grappes, le bore, la température du combustible, celle de l'eau, le xénon.</p>
-      <p>Une barre <b>vers la droite</b> pousse la réaction vers le haut, une barre <b>vers la gauche</b> la freine. Pour que la puissance reste constante, tout doit <b>s'équilibrer</b> : la ligne « total » reste à zéro. C'est le « exactement un domino » de tout à l'heure.</p>
-      ${astuce('Quand vous bougerez un curseur, regardez quelle barre change, et laquelle vient la compenser.')}` },
-
-  { cible: '#bas', titre: 'Onglets · Diagramme pression-température et crayon',
-    avant: () => onglet('pt'),
-    texte: `<p>Le <b>diagramme pression-température</b> montre la courbe d'ébullition de l'eau. Tant que le point du primaire reste <b>à gauche de la courbe</b>, dans la zone « liquide », le cœur est bien refroidi. S'il touche la courbe, l'eau se met à bouillir.</p>
-      <p>L'onglet <b>Crayon combustible</b> montre à quel point le centre de la pastille d'uranium est plus chaud que l'eau qui la refroidit.</p>` },
-
-  { cible: '#temps, #horloge', titre: 'Le temps : pause et accélération',
-    avant: () => onglet('courbes'),
-    texte: `<p><b>Pause</b> (ou touche Espace) : tout est gelé, le temps de réfléchir.</p>
-      <p><b>×1</b> : temps réel. Les autres vitesses accélèrent la simulation : <b>×60</b> = 1 minute par seconde, <b>×3600</b> = 1 heure par seconde.</p>
-      <p>L'accélération sert pour les phénomènes lents, comme le xénon qui s'accumule sur des heures. Le temps ralentit tout seul quand une alarme se déclenche.</p>` },
-
-  { cible: '#btn-missions, #btn-incident, #btn-aide, #btn-options', titre: 'Les quatre boutons du haut',
-    texte: `<p><b>🎯 Missions</b> : le parcours pour apprendre, de plus en plus difficile. Chaque mission débloque de nouvelles commandes.</p>
-      <p><b>⚡ Incident</b> : déclenche une panne à n'importe quel moment. Le temps se fige, la cause est expliquée, puis des flèches vous guident.</p>
-      <p><b>❔ Aide</b> : le glossaire des sigles (AAR, RTGV, GCT...) et un rappel des principes.</p>
-      <p><b>⚙ Options</b> : modèle de centrale (900 ou 1300 MWe), moment dans le cycle du combustible, son.</p>` },
-
-  { cible: '#info', titre: 'À vous : survolez pour comprendre',
-    attend: sim => !!sim._survol,
-    avant: sim => { sim._survol = false; if (root.document) { const el = document.getElementById('cadrans'); const h = () => { sim._survol = true; el.removeEventListener('mouseover', h); }; el.addEventListener('mouseover', h); } },
-    texte: `<p>Cette barre en bas de l'écran est votre <b>aide en direct</b> : elle explique ce que vous survolez avec la souris, que ce soit un cadran, un bouton, une tuile d'alarme ou un morceau du schéma.</p>`,
-    afaire: 'Passez la souris sur un des cadrans à gauche : lisez son explication dans la barre du bas.',
-    fais: sim => { sim._survol = true; } },
-
-  { titre: 'Cours terminé !',
-    texte: `<p>Vous savez maintenant <b>comment marche une centrale</b> et <b>à quoi sert chaque bouton</b>.</p>
-      <p>Ensuite viennent les missions, une commande à la fois :</p>
-      <ul><li><b>1</b> · suivre la demande du réseau avec la turbine</li><li><b>2</b> · piloter les grappes</li><li><b>3</b> · bore et xénon</li><li><b>4</b> · démarrer le réacteur</li><li><b>5</b> · arrêt d'urgence</li><li><b>6</b> · accident de tube de générateur de vapeur</li></ul>
-      <p>Si un terme vous échappe en route, le bouton <b>❔ Aide</b> contient un glossaire, et vous pouvez refaire ce cours à tout moment depuis la liste des missions.</p>` },
+  { titre:'Découvrir les résultats', cible:'#cad-n, #cad-q, #cad-pe, #cad-net', garde:true, texte:`<p>Le flux neutronique est normalisé. La puissance thermique totale additionne le dépôt des fissions et les 23 groupes de chaleur différée. L’électricité brute est produite par l’alternateur ; la puissance nette retire les auxiliaires.</p>` },
+ { titre:'Les courbes', cible:'#bas', garde:true, texte:`<p>Les courbes montrent la réponse du cœur, de l’eau et du secondaire au cours du temps. Le bilan de réactivité détaille les contributions de chaque phénomène.</p>` },
+ { titre:'Domaine du modèle', texte:`<p>Les quatre fiches de l’équipe décrivent le modèle de référence. Ici, toutes les missions utilisent ce même moteur. Les manipulations sont limitées près du régime nominal ; les transitoires de démarrage, d’arrêt et d’accident restent documentaires.</p>` },
+ { titre:'À vous de jouer', texte:`<p>Trois missions permettent d’observer le couplage thermique, la réactivité et les effets lents. Le menu Aide donne un glossaire et vous pouvez reprendre le cours à tout moment.</p>` },
 ];
-
-root.Cours = { ETAPES: COURS };
+root.Cours={ETAPES:COURS};
 })(typeof window !== 'undefined' ? window : globalThis);

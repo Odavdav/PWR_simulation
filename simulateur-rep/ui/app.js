@@ -8,7 +8,7 @@
 const REP = root.REP, W = root.Widgets, Syn = root.Synoptique, Guide = root.Guide;
 const $ = id => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const TOUT = ['turbine', 'barres', 'autoR', 'bore', 'temps', 'arret', 'groupe', 'pompes', 'pzr', 'is', 'secondaire'];
+const TOUT = ['turbine', 'barres', 'bore', 'temps', 'pzr'];
 
 const App = root.App = {
   sim: null, vitesse: 1, pause: false, fini: false, mission: null, debloque: new Set(TOUT),
@@ -17,8 +17,8 @@ const App = root.App = {
 };
 
 /* ---------------- progression enregistrée dans le navigateur ---------------- */
-function charger() { try { const p = JSON.parse(localStorage.getItem('simrep_v3')); if (p) { Object.assign(App.prog, p.prog); Object.assign(App.opt, p.opt); } } catch (e) { /* stockage indisponible : on joue sans sauvegarde */ } }
-function sauver() { try { localStorage.setItem('simrep_v3', JSON.stringify({ prog: App.prog, opt: App.opt })); } catch (e) { /* idem */ } }
+function charger() { try { const p = JSON.parse(localStorage.getItem('simrep_v4')); if (p) { Object.assign(App.prog, p.prog); Object.assign(App.opt, p.opt); } } catch (e) { /* stockage indisponible : on joue sans sauvegarde */ } }
+function sauver() { try { localStorage.setItem('simrep_v4', JSON.stringify({ prog: App.prog, opt: App.opt })); } catch (e) { /* idem */ } }
 App.sauver = sauver;
 
 /* ---------------- son (bip d'alarme) ---------------- */
@@ -47,12 +47,13 @@ App.toast = toast;
 let cadrans = {}, curseurs = [], courbes = [], hist, syn, tuiles = [];
 
 App.nouvelle = function (o) {
+  App.mission=null; if(Guide.actif()) Guide.fermer(false);
   o = Object.assign({ etat: 'nominal' }, o);
-  App.sim = REP.creer({ palier: App.opt.palier, cycle: o.historique && App.opt.cycle==='reference' ? 'milieu' : App.opt.cycle, etat: o.etat });
+  App.sim = REP.creer({ palier:1300, cycle:'reference', etat:'nominal' });
   App.fini = false; App.pause = false; App.mission = null; App.incidentGuide = null;
   App.regler(1);
   $('fin-partie').style.display = 'none';
-  $('sous-titre').textContent = App.sim.K.G.nom + ' · ' + (App.sim.K.reference ? 'référence v3 — pédagogique' : 'mode historique — non harmonisé');
+  $('sous-titre').textContent = App.sim.K.G.nom + ' · ' + 'modèle unique V3 — pédagogique';
   construire();
   document.querySelectorAll('.vu').forEach(el => el.classList.remove('vu'));
   nJournal = 0; $('journal').innerHTML = '';
@@ -65,35 +66,37 @@ function construire() {
   const hc = $('cadrans'); hc.innerHTML = ''; cadrans = {};
   const A = '#ffb020', D = '#ff4d4d';
   const defs = [
-    { id: 'n', nom: 'Puissance réacteur', unite: '% nominal', min: 0, max: 120, dec: 1, zones: [[102, 109, A], [109, 120, D]], aide: 'Puissance produite par les fissions, en % de la puissance nominale (' + Math.round(G.P_th / 1e6) + ' MW thermiques). Arrêt automatique à 109 %.' },
-    { id: 'pe', nom: 'Puissance électrique', unite: 'MWe', min: 0, max: Math.round(G.P_e / 1e6 * 1.15), zones: [], aide: 'Puissance électrique brute en mode référence ; puissance historique sinon.' },
-    { id: 'tm', nom: 'T moyenne primaire', unite: '°C', min: Math.round(G.T_e - 26), max: Math.round(K.Tmoy0 + 14), dec: 1, zones: [[K.Tmoy0 + 4, K.Tmoy0 + 14, A]], aide: 'Moyenne des températures de branche chaude et de branche froide. Le petit repère violet est la température de référence, qui dépend de la charge de la turbine : le pilotage consiste à garder l\'aiguille sur le repère.' },
-    { id: 'p', nom: 'Pression primaire', unite: 'bar', min: 20, max: 180, dec: 1, zones: [[20, 121, D], [121, 131, A], [162, 165, A], [165, 180, D]], aide: 'Pression dans le circuit primaire, imposée par le pressuriseur (155 bar). Arrêt automatique sous 131 bar ou au-dessus de 165 bar, injection de sécurité sous 121 bar.' },
+    { id: 'n', nom: 'Flux neutronique', unite: '% nominal', min: 0, max: 120, dec: 1, zones: [[102, 109, A], [109, 120, D]], aide: 'Amplitude neutronique normalisée, distincte de la puissance thermique totale, qui inclut la chaleur différée.' },
+    { id: 'pe', nom: 'Électrique brute', unite: 'MWe', min: 0, max: Math.round(G.P_e / 1e6 * 1.15), zones: [], aide: 'Puissance brute de l’alternateur, avant consommation des auxiliaires.' },
+    { id: 'q', nom: 'Thermique totale', unite: 'MWth', min:0,max:4200, aide: 'Puissance déposée : fissions immédiates et chaleur différée des 23 groupes.' },
+    { id: 'net', nom: 'Électrique nette', unite: 'MWe', min:0,max:1500, aide:'Électricité brute moins les auxiliaires (hypothèse de 52 MW).' },
+    { id: 'tm', nom: 'T moyenne primaire', unite: '°C', min: Math.round(G.T_e - 26), max: Math.round(K.Tmoy0 + 14), dec: 1, zones: [[K.Tmoy0 + 4, K.Tmoy0 + 14, A]], aide: 'Température moyenne de l’eau du cœur selon le modèle couplé. Le repère violet est le programme théorique de température ; ce n’est pas une température imposée.' },
+    { id: 'p', nom: 'Pression primaire', unite: 'bar', min: 20, max: 180, dec: 1, zones: [[20, 121, D], [121, 131, A], [162, 165, A], [165, 180, D]], aide: 'Pression dans le circuit primaire, imposée par le pressuriseur (155 bar). Les limites du modèle arrêtent le calcul hors domaine ; les automatismes de sauvegarde ne sont pas simulés.' },
     { id: 'np', nom: 'Niveau pressuriseur', unite: '%', min: 0, max: 100, zones: [[0, 14, D], [14, 20, A], [85, 100, A]], aide: 'Hauteur d\'eau dans le pressuriseur. Elle monte quand le primaire chauffe (l\'eau se dilate) et baisse quand il refroidit ou quand il fuit.' },
     { id: 'mg', nom: 'Marge à la saturation', unite: '°C', min: 0, max: 80, zones: [[0, 10, D], [10, 20, A]], aide: 'Écart entre la température d\'ébullition à la pression du primaire et la température de l\'eau en sortie du cœur. Si elle tombe à zéro, l\'eau bout dans le cœur.' },
     { id: 'tc', nom: 'T centre combustible', unite: '°C', min: 200, max: 3000, zones: [[2300, 2840, A], [2840, 3000, D]], aide: 'Température au centre de la pastille du crayon le plus chaud. L\'oxyde d\'uranium fond vers 2840 °C.' },
-    { id: 'wr', nom: 'Débit primaire', unite: '%', min: 0, max: 110, zones: [[0, 88, A]], aide: 'Débit d\'eau dans le cœur, en % du nominal. Pompes arrêtées, il reste 5 à 6 % par circulation naturelle (thermosiphon). Arrêt automatique sous 88 % en puissance.' },
+    { id: 'wr', nom: 'Débit primaire', unite: '%', min: 0, max: 110, zones: [[0, 88, A]], aide: 'Débit d\'eau dans le cœur, en % du nominal. Le modèle est limité au fonctionnement normal des pompes.' },
   ];
   for (const d of defs) cadrans[d.id] = W.cadran(hc, d);
 
   // ---- curseurs verticaux ----
   const hs = $('curseurs'); hs.innerHTML = ''; curseurs = [];
-  const C = REP.COMMUN;
-  curseurs.push(W.curseur(hs, { id: 'R', nom: 'Barres R', titre: 'Groupe de régulation R', unite: 'pas extraits', verrou: 'barres', min: () => 0, max: () => C.pas_max, pas: 1,
+  const C = K.C;
+  curseurs.push(W.curseur(hs, { id: 'R', nom: 'Barres R', titre: 'Groupe de régulation R', unite: 'pas extraits', verrou: 'barres', min: () => 110, max: () => 115, pas: 0.5, fmt:v=>v.toFixed(1),
     get: () => u.R, set: v => { u.R = v; }, reel: () => C.pas_max * (1 - s.xR), auto: () => u.autoR || s.aar,
     aide: K.reference ? 'Position imposée en mode référence (225 = extraites, 0 = insérées).' : 'Position demandée des grappes de commande : 225 = entièrement extraites, 0 = insérées. Le trait orange montre leur position réelle.' }));
-  curseurs.push(W.curseur(hs, { id: 'bore', nom: 'Bore', titre: 'Concentration en bore', unite: 'ppm', verrou: 'bore', min: () => 0, max: () => 2000, pas: 5,
+  curseurs.push(W.curseur(hs, { id: 'bore', nom: 'Bore', titre: 'Concentration en bore', unite: 'ppm', verrou: 'bore', min: () => 990, max: () => 1010, pas: 5,
     get: () => u.bore, set: v => { u.bore = v; }, reel: () => s.bore,
     aide: 'Acide borique dissous dans l\'eau du primaire. Coefficient de réactivité : '+K.C.alpha_B+' pcm/ppm. Mélange homogène en mode référence.' }));
-  curseurs.push(W.curseur(hs, { id: 'turb', nom: 'Charge turbine', titre: 'Consigne de charge de la turbine', unite: '% Pn', verrou: 'turbine', min: () => 0, max: () => 100, pas: 1,
+  curseurs.push(W.curseur(hs, { id: 'turb', nom: 'Charge turbine', titre: 'Consigne de charge de la turbine', unite: '% Pn', verrou: 'turbine', min: () => 90, max: () => 100, pas: 1,
     get: () => u.turb * 100, set: v => { u.turb = v / 100; }, reel: () => s.charge * 100, auto: () => s.turbine !== 'couplee',
     aide: 'Puissance électrique demandée, en % de la puissance nominale. C\'est la turbine qui commande : quand elle prend moins de vapeur, le primaire se réchauffe, la réactivité baisse et le réacteur réduit sa puissance tout seul.' }));
   curseurs.push(W.curseur(hs, { id: 'gct', nom: 'Consigne GCT', titre: 'Contournement de la turbine (GCT)', unite: 'bar vapeur', verrou: 'secondaire', min: () => 20, max: () => Math.round(G.p2_zero + 8), pas: 1,
     get: () => u.gctConsigne, set: v => { u.gctConsigne = v; }, reel: () => clamp(s.out.Ph || 0, 20, G.p2_zero + 8),
     aide: 'Si la pression vapeur dépasse cette consigne, la vapeur est envoyée directement au condenseur (ou à l\'atmosphère si le condenseur est perdu). Baisser la consigne refroidit le primaire : la température d\'ébullition dans les GV suit la pression (77 bar ↔ 292 °C, 70 bar ↔ 286 °C, 50 bar ↔ 264 °C).' }));
-  curseurs.push(W.curseur(hs, { id: 'pzr', nom: 'Consigne P prim.', titre: 'Consigne de pression primaire', unite: 'bar', verrou: 'pzr', min: () => 20, max: () => 160, pas: 1,
+  curseurs.push(W.curseur(hs, { id: 'pzr', nom: 'Consigne P prim.', titre: 'Consigne de pression primaire', unite: 'bar', verrou: 'pzr', min: () => 153, max: () => 157, pas: 0.5, fmt:v=>v.toFixed(1),
     get: () => u.Pconsigne, set: v => { u.Pconsigne = v; }, reel: () => clamp(s.P, 20, 160), auto: () => !u.pzrAuto,
-    aide: 'Pression que la régulation du pressuriseur cherche à tenir (chaufferettes si la pression est trop basse, aspersion si elle est trop haute). Normalement 155 bar. On la baisse volontairement lors d\'une rupture de tube de GV, pour annuler la fuite.' }));
+    aide: 'Pression que la régulation du pressuriseur cherche à tenir (chaufferettes si la pression est trop basse, aspersion si elle est trop haute). Normalement 155 bar. La plage de manipulation est limitée à une petite variation autour du nominal.' }));
 
   // ---- boutons par boucle ----
   const rangee = (id, cle, aide) => {
@@ -112,17 +115,17 @@ function construire() {
   // ---- synoptique ----
   syn = App.syn = Syn.construire($('svg-hote'), K); syn.montrerFuite = true;
   for (let i = 0; i < K.NB; i++) {
-    syn.q('syn-viv' + i).addEventListener('click', () => { if (App.debloque.has('secondaire')) u.viv[i] = !u.viv[i]; else toast('Les vannes vapeur seront débloquées plus tard dans les missions.'); });
-    syn.q('syn-pompe' + i).addEventListener('click', () => { if (App.debloque.has('pompes')) u.pompes[i] = !u.pompes[i]; else toast('Les pompes primaires seront débloquées plus tard dans les missions.'); });
+    syn.q('syn-viv' + i).addEventListener('click', () => { if (App.debloque.has('secondaire')) u.viv[i] = !u.viv[i]; else toast('Les manipulations hors domaine normal ne sont pas simulées.'); });
+    syn.q('syn-pompe' + i).addEventListener('click', () => { if (App.debloque.has('pompes')) u.pompes[i] = !u.pompes[i]; else toast('Les manipulations hors domaine normal ne sont pas simulées.'); });
   }
 
   // ---- courbes ----
-  hist = new W.Historique(['n', 'pe', 'ts', 'tm', 'te', 'p', 'ps', 'np', 'gmin', 'gmax']);
+  hist = new W.Historique(['n', 'q', 'pe', 'ts', 'tm', 'te', 'p', 'ps', 'np', 'gmin', 'gmax']);
   hist.ajouter(-30, echantillon(sim)); hist.ajouter(0, echantillon(sim));      // un début de tracé, pour que les courbes ne soient pas vides
   const hp = $('p-courbes'); hp.innerHTML = ''; courbes = [];
   const coul = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const S1 = coul('--s1'), S2 = coul('--s2'), S3 = coul('--s3');
-  courbes.push(W.courbe(hp, { titre: 'Puissance (%)', unite: '%', etendueMin: 10, min: 0, series: [{ nom: 'réacteur', cle: 'n', couleur: S1 }, { nom: 'électrique', cle: 'pe', couleur: S2 }] }, hist));
+  courbes.push(W.courbe(hp, { titre: 'Puissance (%)', unite: '%', etendueMin: 10, min: 0, series: [{ nom: 'neutronique', cle: 'n', couleur: S1 }, { nom: 'thermique', cle: 'q', couleur: S3 }, { nom: 'électrique brute', cle: 'pe', couleur: S2 }] }, hist));
   courbes.push(W.courbe(hp, { titre: 'Températures du primaire (°C)', unite: '°C', etendueMin: 8, series: [{ nom: 'entrée cœur', cle: 'te', couleur: S1 }, { nom: 'sortie cœur', cle: 'ts', couleur: S2 }, { nom: 'moyenne', cle: 'tm', couleur: S3 }] }, hist));
   courbes.push(W.courbe(hp, { titre: 'Pressions (bar)', unite: 'bar', etendueMin: 10, series: [{ nom: 'primaire', cle: 'p', couleur: S1 }, { nom: 'vapeur', cle: 'ps', couleur: S2 }] }, hist));
   courbes.push(W.courbe(hp, { titre: 'Niveaux (%)', unite: '%', etendueMin: 10, dec: 0, series: [{ nom: 'pressuriseur', cle: 'np', couleur: S1 }, { nom: 'GV le plus bas', cle: 'gmin', couleur: S2 }, { nom: 'GV le plus haut', cle: 'gmax', couleur: S3 }] }, hist));
@@ -136,8 +139,8 @@ function construire() {
 const AIDE_REAC = {
   barresR: 'Effet des grappes de commande par rapport à leur position de référence. Courbe en S : (B3) et (B4) de la fiche neutronique.',
   barresS: 'Les barres d\'arrêt valent −4000 pcm quand elles sont insérées, 0 quand elles sont extraites.',
-  bore: 'Chaque ppm de bore en plus retire environ 10 pcm.',
-  doppler: 'Quand le combustible chauffe, l\'uranium 238 capture plus de neutrons : contre-réaction immédiate et toujours stabilisante (environ −2,5 pcm/°C).',
+  bore: 'Chaque ppm de bore en plus apporte −7,051 pcm dans les fiches V3.',
+  doppler: 'Quand le combustible chauffe, l\'uranium 238 capture plus de neutrons : contre-réaction immédiate et toujours stabilisante (−2,441 pcm/K).',
   moderateur: 'Quand l\'eau chauffe, elle se dilate et ralentit moins bien les neutrons : la réactivité baisse. C\'est ce qui permet au réacteur de suivre la turbine.',
   xenon: 'Poison neutronique produit par la fission, avec plusieurs heures de retard. Après une baisse de puissance, il s\'accumule (pic vers 8 à 10 h) puis disparaît.',
   total: 'Somme de tous les effets. Zéro : puissance stable. Positive : la puissance monte. Au-delà de β (environ 650 pcm), le réacteur serait critique sur les seuls neutrons prompts.',
@@ -149,10 +152,12 @@ const AIDE_REAC = {
 function majVerrous() {
   document.querySelectorAll('[data-verrou]').forEach(el => {
     const k = el.dataset.verrou; if (!k) return;
-    const libre = App.debloque.has(k);
+    const disponible = TOUT.includes(k) && !el.querySelector('#b-soupOuv');
+    el.classList.toggle('non-simule', !disponible);
+    const libre = disponible && App.debloque.has(k);
     el.classList.toggle('verrouille', !libre);
     let c = el.querySelector(':scope > .cadenas');
-    if (!libre && !c) { c = document.createElement('div'); c.className = 'cadenas'; c.title = 'Commande débloquée plus tard dans les missions'; el.appendChild(c); }
+    if (!libre && !c) { c = document.createElement('div'); c.className = 'cadenas'; c.title = disponible ? 'Commande débloquée plus tard dans les missions' : 'Commande non simulée dans le domaine V3'; el.appendChild(c); }
     if (libre && c) c.remove();
   });
   document.querySelectorAll('#temps .vit').forEach(b => b.classList.toggle('verrou', +b.dataset.v > 10 && !App.debloque.has('temps')));
@@ -167,7 +172,7 @@ App.debloquer = function (cles) { App.debloque = new Set(cles); majVerrous(); Ap
    Mode normal : rien n'est masqué. Aucun effet sur la physique ni sur les objectifs.
    ===================================================================== */
 const UNITES = '.cadran, #curseurs .vs, #commandes [data-verrou], #bas, #verriere';
-const VUE_LIBRE = { cadrans: ['n', 'pe', 'tm', 'p'], cles: ['turbine', 'barres', 'autoR', 'arret'], verriere: true };
+const VUE_LIBRE = { cadrans: ['n', 'q', 'pe', 'net', 'tm', 'p'], cles: ['turbine', 'barres', 'bore', 'pzr'], verriere: true };
 App.vue = VUE_LIBRE;
 App.simplifier = function () {
   const simple = !!App.opt.simple, v = App.vue;
@@ -180,7 +185,7 @@ App.simplifier = function () {
       else if (el.id === 'verriere') base = !!v.verriere;
       else base = v.cles.includes(el.dataset.verrou);
     }
-    el.classList.toggle('masque', !base);
+    el.classList.toggle('masque', !base || el.classList.contains('non-simule'));
   });
   const b = $('btn-vue'); if (b) { b.textContent = simple ? '👁 Simplifié' : '👁 Complet'; b.classList.toggle('accent', simple); }
 };
@@ -217,22 +222,11 @@ App.basculerPause = function (p) {
    ALARMES (verrière)
    ===================================================================== */
 const TUILES = [
-  ['aar', 'Arrêt automatique réacteur', '', (s) => s.aar, 'Les grappes sont tombées dans le cœur. La cause est indiquée dans le journal.'],
-  ['is', 'Injection de sécurité', '', (s) => s.IS, 'Les pompes d\'injection envoient de l\'eau borée dans le primaire.'],
-  ['pb', 'Pression primaire basse', '', (s) => s.P < 138, 'Pression sous 138 bar. Arrêt automatique à 131 bar, injection de sécurité à 121 bar.'],
-  ['ph', 'Pression primaire haute', '', (s) => s.P > 162, 'Pression au-dessus de 162 bar. Arrêt automatique à 165 bar, soupape à 166 bar.'],
-  ['np', 'Niveau pressuriseur', 'ambre', (s, o) => o.nivPzr < 17 || o.nivPzr > 85, 'Niveau anormal : trop bas (fuite ou refroidissement) ou trop haut (échauffement, injection).'],
-  ['mg', 'Marge à la saturation', '', (s, o) => o.marge < 10, 'L\'eau du primaire est proche de l\'ébullition : moins de 10 °C de marge.'],
-  ['wr', 'Débit primaire bas', '', (s, o) => o.wr < 0.9, 'Une ou plusieurs pompes primaires sont arrêtées.'],
-  ['fl', 'Flux neutronique élevé', 'ambre', (s) => s.n > 1.04, 'Puissance au-dessus de 104 %. Arrêt automatique à 109 %.'],
-  ['ng', 'Niveau GV anormal', 'ambre', (s) => s.bcl.some(b => b.niv < 30 || b.niv > 80), 'Un générateur de vapeur a un niveau trop bas (manque d\'eau alimentaire) ou trop haut (fuite du primaire, suralimentation).'],
-  ['act', 'Activité secondaire', '', (s) => s.bcl.some(b => b.act > 1.5), 'De la radioactivité est détectée dans la vapeur d\'un GV : de l\'eau primaire passe dans le secondaire (rupture de tube).'],
-  ['sp', 'Soupape pressuriseur', 'ambre', (s) => s.soupape, 'Une soupape du pressuriseur est ouverte : le primaire perd de la vapeur.'],
-  ['atm', 'Rejet vapeur atmosphère', 'ambre', (s, o) => o.W_atm > 1, 'De la vapeur est rejetée directement dehors (décharge à l\'atmosphère ou soupapes GV).'],
-  ['asg', 'ASG en service', 'vert', (s, o) => o.W_asg > 0, 'L\'alimentation de secours alimente au moins un générateur de vapeur.'],
-  ['dt', 'Turbine déclenchée', 'ambre', (s) => s.declTurb, 'L\'admission vapeur de la turbine est fermée.'],
-  ['res', 'Réseau perdu', '', (s) => !s.reseau, 'La liaison avec le réseau électrique est coupée.'],
-  ['cb', 'Combustible en danger', '', (s, o) => s.crise || s.gainesRompues || o.Tcentre > 2400 || o.decouvert > 0, 'Crise d\'ébullition, cœur découvert ou température excessive : la première barrière est menacée.'],
+ ['dom','Limite du modèle','',(s)=>!!s.horsDomaine,'Hors domaine pédagogique : calcul interrompu.'],
+ ['p','Écart de pression','ambre',(s)=>Math.abs(s.P-155)>3,'Écart de la pression par rapport au nominal. Indication pédagogique.'],
+ ['mg','Marge à la saturation','ambre',(s,o)=>o.marge<10,'Écart de température avant saturation.'],
+ ['np','Niveau pressuriseur','ambre',(s,o)=>o.nivPzr<35||o.nivPzr>80,'Écart de niveau par rapport à la référence.'],
+ ['ng','Niveau GV','ambre',(s)=>s.bcl.some(b=>b.niv<35||b.niv>70),'Écart du niveau tassé.'],
 ];
 function construireVerriere() {
   const h = $('verriere'); h.innerHTML = ''; tuiles = [];
@@ -374,6 +368,7 @@ function majJournal() {
 
 function afficher(dtReel) {
   const sim = App.sim, s = sim.s, o = s.out;
+  cadrans.q.maj(o.q*sim.K.G.P_th/1e6); cadrans.net.maj(s.Pnet/1e6);
   cadrans.n.maj(s.n * 100); cadrans.pe.maj(s.Pe / 1e6); cadrans.tm.maj(o.Tmoy, o.Tref); cadrans.p.maj(s.P);
   cadrans.np.maj(o.nivPzr); cadrans.mg.maj(clamp(o.marge, 0, 99)); cadrans.tc.maj(o.Tcentre); cadrans.wr.maj(o.wr * 100);
   Syn.maj(syn, sim, dtReel, !Guide.gele() && !App.pause);
@@ -395,7 +390,7 @@ function afficher(dtReel) {
 let dernier = 0;
 function echantillon(sim) {
   const s = sim.s, o = s.out, b = s.bcl;
-  return { n: s.n * 100, pe: 100 * s.Pe / sim.K.G.P_e, ts: s.Ts, tm: o.Tmoy, te: s.Tdesc, p: s.P, ps: o.Ph > 2 ? o.Ph : b[0].Ps, np: o.nivPzr, gmin: clamp(Math.min(...b.map(x => x.niv)), 0, 120), gmax: clamp(Math.max(...b.map(x => x.niv)), 0, 120) };
+  return { n: s.n * 100, q:s.out.q*100, pe: 100 * s.Pe / sim.K.G.P_e, ts: s.Ts, tm: o.Tmoy, te: s.Tdesc, p: s.P, ps: o.Ph > 2 ? o.Ph : b[0].Ps, np: o.nivPzr, gmin: clamp(Math.min(...b.map(x => x.niv)), 0, 120), gmax: clamp(Math.max(...b.map(x => x.niv)), 0, 120) };
 }
 function boucle(ts) {
   const dtReel = Math.min(0.1, (ts - dernier) / 1000 || 0.016); dernier = ts;
@@ -409,7 +404,7 @@ function boucle(ts) {
       hist.ajouter(s.t, echantillon(sim));
       suivreMission(s.t - t0);
       if (s.fusion && !App.fini) finPartie();
-      if(s.horsDomaine && sim.K.reference){App.basculerPause(true);toast(s.horsDomaine+' — calcul arrêté. Relancez le mode libre.');}
+      if(s.horsDomaine){App.basculerPause(true);toast(s.horsDomaine+' — calcul arrêté. Relancez la simulation.');}
     }
     Guide.tic(sim);
     afficher(dtReel);
@@ -431,7 +426,8 @@ function finPartie() {
 const nomM = def => def.cours ? 'Cours' : 'Mission ' + def.num;
 App.lancerMission = function (id) {
   const def = root.Contenus.MISSIONS.find(m => m.id === id);
-  App.nouvelle({ etat: def.etat || 'nominal', historique:true });
+  if(!def) return;
+  App.nouvelle({ etat:'nominal' });
   App.vue = { cadrans: def.cadrans || ['n', 'pe', 'tm'], cles: def.vueCles || def.debloque, verriere: true };
   App.debloquer(def.debloque);
   if (def.preparer) def.preparer(App.sim);
@@ -448,14 +444,13 @@ App.lancerMission = function (id) {
 };
 App.modeLibre = function (o) {
   App.nouvelle(o); App.vue = VUE_LIBRE; App.debloquer(TOUT);
-  if ((!o || o.etat !== 'arret') && !App.sim.K.reference) App.sim.u.autoR = true;             // en puissance, la tranche démarre avec son pilotage automatique
-  $('chip-nom').textContent = 'Mode libre'; $('chip-texte').textContent = App.sim.K.reference ? 'Référence v3 : fonctionnement normal uniquement. Scénarios historiques dans Missions.' : 'Mode historique : modèles antérieurs aux fiches v3.';
+  $('chip-nom').textContent = 'Mode libre'; $('chip-texte').textContent = 'Modèle commun V3 · fonctionnement normal uniquement';
   $('chip-jauge').style.width = '0'; $('objectifs').style.display = 'none';
 };
 function suivreMission(dtSim) {
   const m = App.mission; if (!m || m.etat !== 'cours') return;
   const sim = App.sim, def = m.def;
-  const raison = def.echec && def.echec(sim);
+  const raison = sim.s.horsDomaine || (def.echec && def.echec(sim));
   if (raison) { m.etat = 'echec'; bilanMission(false, raison); return; }
   const ob = def.objectifs[m.i];
   const ok = ob.test(sim);
@@ -487,7 +482,7 @@ function bilanMission(gagne, raison) {
   if (gagne) {
     bip(660, 0.12, 3);
     ouvrirModal(def.cours ? 'Cours terminé ✔' : 'Mission ' + def.num + ' réussie ✔', `<p>${typeof def.bilan === 'function' ? def.bilan(App.sim) : def.bilan}</p>${def.cours ? '' : stats}
-      ${suiv ? `<p><b>${def.cours ? 'Votre première commande, dans la mission 1' : 'Nouvelles commandes débloquées'} :</b> ${suiv.nouveau}</p>` : '<p><b>Parcours terminé.</b> Toutes les commandes sont débloquées : place au mode libre et aux incidents.</p>'}
+      ${suiv ? `<p><b>${def.cours ? 'Votre première commande, dans la mission 1' : 'Nouvelles commandes débloquées'} :</b> ${suiv.nouveau}</p>` : '<p><b>Parcours terminé.</b> Toutes les commandes sont débloquées : place au mode libre dans le domaine normal.</p>'}
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">${suiv ? `<button class="bt accent" id="m-suiv">Mission suivante : ${suiv.titre} ▶</button>` : ''}<button class="bt" id="m-libre">Continuer librement sur cette partie</button><button class="bt" id="m-liste">Toutes les missions</button></div>`);
     if (suiv) $('m-suiv').onclick = () => { fermerModal(); App.lancerMission(suiv.id); };
   } else {
@@ -502,26 +497,7 @@ function bilanMission(gagne, raison) {
 /* =====================================================================
    INCIDENTS
    ===================================================================== */
-App.incident = function (id, guide) {
-  const sim = App.sim, inc = REP.surete.INCIDENTS[id];
-  if (App.fini) return;
-  if(sim.K.reference) {toast('Les incidents ne sont pas validés en mode référence. Sélectionnez un cycle historique dans Options.');return;}
-  if (inc.possible && !inc.possible(sim.s)) { toast('Cet incident n\'a de sens que si la tranche est couplée au réseau.'); return; }
-  if (App.mission) { App.mission = null; $('objectifs').style.display = 'none'; toast('Mission interrompue : la partie continue en mode libre.'); }
-  App.debloquer(TOUT);
-  App.basculerPause(false); if (App.vitesse > 5) App.regler(1);
-  sim.incident(id);
-  bip(880, 0.15, 4);
-  $('chip-nom').textContent = 'Incident'; $('chip-texte').textContent = inc.nom; $('chip-jauge').style.width = '0';
-  syn.montrerFuite = !guide;
-  if (guide) {
-    const g = root.Contenus.GUIDES[id];
-    Guide.lancer({ titre: '⚡ ' + inc.court, alerte: true, etapes: g.etapes, onFin: fini => {
-      syn.montrerFuite = true;
-      if (fini) { App.prog.incidents[id] = true; sauver(); bip(660, 0.12, 3); }
-    } });
-  }
-};
+App.incident = () => { fenetreIncidents(); };
 
 /* =====================================================================
    FENÊTRES
@@ -533,8 +509,8 @@ App.ouvrirModal = ouvrirModal; App.fermerModal = fermerModal;
 function fenetreAccueil() {
   ouvrirModal('', `<div id="accueil"><div class="sous">Projet Procom · IMT Atlantique · spécialisation nucléaire</div><h1>Simulateur de réacteur à eau pressurisée</h1>
     <p>Prenez les commandes d'une centrale nucléaire simplifiée : neutronique du cœur, circuit primaire, pressuriseur, générateurs de vapeur, turbine. Le modèle de référence reprend les principales équations des fiches de l'équipe dans leur domaine de fonctionnement normal.</p>
-    <p><b>Mode de référence v3 :</b> le mode libre ouvre le modèle REP 1300 harmonisé pour le fonctionnement normal. Les cours et missions d’origine utilisent les modèles historiques, qui ne sont pas validés sur les nouvelles fiches.</p><p><b>Vous n'y connaissez rien ?</b> Le cours (15 minutes) explique la fission, la réaction en chaîne et le rôle de chaque bouton avec des comparaisons simples. Ensuite, les commandes se débloquent mission après mission, jusqu'aux accidents (rupture de tube de générateur de vapeur, perte du réseau, brèche...). À tout moment, le bouton <b>⚡ Incident</b> permet de déclencher une panne : le temps se fige, la cause est expliquée et vous êtes guidé pas à pas.</p>
-    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="bt accent" id="a-cours" style="font-size:15px;padding:9px 16px">🎓 Je débute : commencer par le cours</button><button class="bt" id="a-tuto" style="padding:9px 16px">▶ Je connais le principe : mission 1</button><button class="bt" id="a-missions" style="padding:9px 16px">🎯 Choisir une mission</button><button class="bt" id="a-libre" style="padding:9px 16px">Mode libre (tout débloqué)</button></div>
+    <p><b>Version V4 – moteur commun :</b> toutes les activités utilisent les fiches neutronique V3, thermohydraulique V3, modèle couplé V3 et cycle secondaire V2. Les missions sont limitées à des perturbations de fonctionnement normal. Les situations d’arrêt, de démarrage et les accidents font l’objet de fiches explicatives sans calcul. Le simulateur n’est pas un outil de conduite réelle.</p>
+    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="bt accent" id="a-cours" style="font-size:15px;padding:9px 16px">🎓 Je débute : commencer par le cours</button><button class="bt" id="a-tuto" style="padding:9px 16px">▶ Je connais le principe : mission 1</button><button class="bt" id="a-missions" style="padding:9px 16px">🎯 Choisir une mission</button><button class="bt" id="a-libre" style="padding:9px 16px">Mode libre (fonctionnement normal)</button></div>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;cursor:pointer"><input type="checkbox" id="a-simple" ${App.opt.simple ? 'checked' : ''} style="margin-top:3px"><span><b>Affichage simplifié</b> : l'écran ne garde que l'essentiel (quelques cadrans, les commandes utiles, aucune courbe) et le cours ne présente que ce qui est affiché. Conseillé pour une première découverte. Le bouton 👁 en haut de l'écran permet de changer à tout moment.</span></label>
     <p style="font-size:11.5px;margin-top:14px">Outil pédagogique : les ordres de grandeur sont réalistes, mais ce n'est ni un simulateur d'exploitation ni une étude de sûreté.</p></div>`);
   $('a-simple').onchange = e => App.basculerVue(e.target.checked);
@@ -549,20 +525,16 @@ function fenetreMissions() {
     const ok = k <= 1 || App.prog.missions[M[k - 1].id] || App.prog.toutOuvert;
     h += `<button class="fiche ${App.prog.missions[m.id] ? 'fait' : ''} ${ok ? '' : 'bloque'}" data-m="${m.id}" ${ok ? '' : 'disabled'}><span class="niv">${m.cours ? '🎓 Le cours pour débuter' : 'Mission ' + m.num} · ${m.duree}</span><h3>${m.titre}</h3><p>${m.resume}</p><p style="color:var(--accent)">${m.cours ? 'Aucune manipulation : ' : 'Débloque : '}${m.nouveau}</p></button>`;
   });
-  h += `<button class="fiche" data-m="libre"><span class="niv">Sans objectif</span><h3>Mode libre</h3><p>Toutes les commandes, à pleine puissance. Idéal pour essayer les incidents.</p></button>
-        <button class="fiche" data-m="arret"><span class="niv">Sans objectif</span><h3>Mode libre : démarrage</h3><p>Réacteur à l'arrêt à chaud, sans xénon. À vous de diverger et de monter en puissance.</p></button></div>
-        <p style="margin-top:12px"><button class="lien" id="m-ouvrir" style="background:none;border:0;color:var(--muet);text-decoration:underline">débloquer toutes les missions</button></p>`;
+  h += `<button class="fiche" data-m="libre"><span class="niv">Sans objectif</span><h3>Mode libre</h3><p>Explorer les phénomènes proches du nominal avec le même moteur.</p></button></div>
+  <p style="margin-top:12px"><button class="bt" id="m-limites">Démarrage, arrêt, incidents : fiches explicatives</button> <button class="lien" id="m-ouvrir" style="background:none;border:0;color:var(--muet);text-decoration:underline">débloquer toutes les missions</button></p>`;
   ouvrirModal('🎯 Missions', h);
-  document.querySelectorAll('#modal [data-m]').forEach(b => b.onclick = () => { const id = b.dataset.m; fermerModal(); if (id === 'libre') App.modeLibre({}); else if (id === 'arret') App.modeLibre({ etat: 'arret' }); else App.lancerMission(id); });
+  document.querySelectorAll('#modal [data-m]').forEach(b => b.onclick = () => { const id = b.dataset.m; fermerModal(); if (id === 'libre') App.modeLibre({}); else App.lancerMission(id); });
+  $('m-limites').onclick=fenetreIncidents;
   $('m-ouvrir').onclick = () => { App.prog.toutOuvert = true; sauver(); fenetreMissions(); };
 }
-function fenetreIncidents() {
-  if(App.sim.K.reference){ouvrirModal('Domaine du modèle', '<p>Les incidents ne sont pas recalés sur les fiches v3. Ils restent disponibles dans les anciens modes, à sélectionner dans Options.</p>');return;}
-  const I = REP.surete.INCIDENTS; let h = `<p>L'incident se produit immédiatement, sur la partie en cours. Avec le guidage, le temps se fige pour expliquer la cause, puis chaque action à faire est montrée par une flèche.</p>
-    <label class="coche" style="margin:8px 0"><input type="checkbox" id="inc-guide" checked> Avec guidage pas à pas (recommandé la première fois)</label><div class="liste">`;
-  for (const id in I) { const i = I[id]; h += `<button class="fiche ${App.prog.incidents[id] ? 'fait' : ''}" data-i="${id}"><span class="grav">${'●'.repeat(i.gravite)}${'○'.repeat(3 - i.gravite)}</span><h3>${i.nom}</h3><p>${i.resume}</p></button>`; }
-  ouvrirModal('⚡ Déclencher un incident', h + '</div>');
-  document.querySelectorAll('#modal [data-i]').forEach(b => b.onclick = () => { const g = $('inc-guide').checked; fermerModal(); App.incident(b.dataset.i, g); });
+function fenetreIncidents(){
+ ouvrirModal('Limites du modèle · notions de sûreté', `<p>Ces thèmes sont conservés à titre documentaire. Aucun calcul de conduite accidentelle n’est lancé, car les fiches ne qualifient pas le modèle nécessaire.</p>
+ <div class="liste"><div class="fiche"><h3>Démarrage</h3><p>La source neutronique figure dans les équations mais l’état initial non nominal du modèle couplé n’est pas validé.</p></div><div class="fiche"><h3>Arrêt et chaleur résiduelle</h3><p>La chaleur différée est représentée en fonctionnement normal par 23 groupes. Le transitoire intégral d’arrêt nécessite une validation couplée spécifique.</p></div><div class="fiche"><h3>Incidents et accidents</h3><p>Les fuites, les changements de phase hors hypothèses, les décharges et les systèmes de secours demandent un modèle et des essais dédiés. Le calcul actuel s’arrête hors de son domaine.</p></div></div>`);
 }
 function fenetreAide() {
   const C = root.Contenus;
@@ -573,25 +545,14 @@ function fenetreAide() {
   $('h-cours').onclick = () => { fermerModal(); App.lancerMission('m0'); };
   $('h-tuto').onclick = () => { fermerModal(); Guide.lancer({ titre: 'Visite guidée', etapes: root.Contenus.VISITE }); };
 }
-function fenetreOptions() {
-  const sel = (id, o, v) => `<select id="${id}">${o.map(([k, n]) => `<option value="${k}" ${k == v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-  ouvrirModal('⚙ Options', `<div class="opt-ligne"><label>Palier</label>${sel('o-palier', [[900, 'REP 900 MWe (3 boucles)'], [1300, 'REP 1300 MWe (4 boucles)']], App.opt.palier)}</div>
-    <div class="opt-ligne"><label>Avancement du cycle</label>${sel('o-cycle', Object.entries(REP.CYCLES).map(([k, c]) => [k, `${c.nom} (bore ${c.bore0} ppm, modérateur ${c.alpha_M} pcm/°C)`]), App.opt.cycle)}</div>
-    <p style="font-size:12px">Choisir REP 1300 + Référence fiches v3 pour le modèle harmonisé (fonctionnement normal). Les autres combinaisons conservent le modèle historique et ses missions ; elles ne sont pas validées par les fiches.</p>
-    <div class="opt-ligne"><label>Affichage simplifié</label><input type="checkbox" id="o-simple" ${App.opt.simple ? 'checked' : ''}><span style="font-size:12px">seulement l'essentiel : quelques cadrans, les commandes utiles à la mission, aucune courbe.</span></div>
-    <div class="opt-ligne"><label>Son des alarmes</label><input type="checkbox" id="o-son" ${App.opt.son ? 'checked' : ''}></div>
-    <div class="opt-ligne"><label>Inhiber les protections (expert)</label><input type="checkbox" id="o-inh" ${App.sim.u.inhibe ? 'checked' : ''}><span style="color:var(--alerte);font-size:12px">plus d'arrêt automatique ni d'injection de sécurité : pour voir ce que les protections évitent.</span></div>
-    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="bt accent" id="o-ok">Appliquer</button><button class="bt" id="o-raz">Effacer ma progression</button></div>`);
-  $('o-ok').onclick = () => {
-    const p = +$('o-palier').value, c = $('o-cycle').value, change = p !== App.sim.K.palier || c !== App.sim.K.cycle;
-    App.opt.palier = p; App.opt.cycle = c; App.opt.son = $('o-son').checked; App.opt.simple = $('o-simple').checked; sauver();
-    const inh = $('o-inh').checked; fermerModal();
-    if (change) App.modeLibre({});
-    App.sim.u.inhibe = inh; App.simplifier();
-  };
-  $('o-raz').onclick = () => { App.prog = { missions: {}, incidents: {}, tuto: false }; sauver(); toast('Progression effacée.'); };
+function fenetreOptions(){
+ ouvrirModal('⚙ Options',`<p><b>Modèle unique :</b> REP 1300, référence des fiches V3. Les paramètres de cycle ne sont pas modifiables.</p>
+ <div class="opt-ligne"><label>Affichage simplifié</label><input type="checkbox" id="o-simple" ${App.opt.simple?'checked':''}></div>
+ <div class="opt-ligne"><label>Son des alertes</label><input type="checkbox" id="o-son" ${App.opt.son?'checked':''}></div>
+ <div style="display:flex;gap:8px;margin-top:14px"><button class="bt accent" id="o-ok">Appliquer</button><button class="bt" id="o-raz">Effacer ma progression</button></div>`);
+ $('o-ok').onclick=()=>{App.opt.son=$('o-son').checked;App.opt.simple=$('o-simple').checked;sauver();fermerModal();App.simplifier();};
+ $('o-raz').onclick=()=>{App.prog={missions:{},incidents:{},tuto:false};sauver();toast('Progression effacée.');};
 }
-
 /* =====================================================================
    BRANCHEMENT DES COMMANDES
    ===================================================================== */

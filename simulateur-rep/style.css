@@ -231,3 +231,9 @@ button.fiche:hover { border-color: var(--accent); background: #1b2836; }
 #fin-partie { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; background: radial-gradient(#5b0d0dcc, #100404ee); text-align: center; }
 #fin-partie h2 { font-size: 26px; margin: 0 0 6px; color: #ffd0d0; }
 @media (max-height: 800px) { .vs .rail { height: 96px; } .cadran .val { font-size: 15px; } }
+
+/* V4 : les commandes hors domaine restent hors interaction. */
+.non-simule { display:none !important; }
+#cadrans { grid-auto-rows:minmax(0,1fr); }
+#cadrans .cadran svg { max-height:76px; }
+#cadrans .cadran .val {font-size:15px;}
